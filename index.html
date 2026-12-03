@@ -385,6 +385,7 @@ body.mxfull{overflow:hidden}
               <button class="btn pri" id="btnLock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Lock this scenario</button>
               <button class="btn" id="btnExport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Lines in band (.xlsx)</button>
               <button class="btn" id="btnCopy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>Copy summary</button>
+              <button class="btn" id="btnReport" title="Download every table and chart as they look now, in one page you can open, share or print to PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>Download report</button>
             </div>
           </div>
         </div>
@@ -948,6 +949,46 @@ async function exportLines(){
   const tag = S.scope==="per" ? "per division" : (bandMin()>0 ? bandMin()+"-"+S.thr : "up to "+S.thr);
   await saveFile("COOP lines in band "+tag+" "+localDate()+".xlsx", new Uint8Array(buf));
 }
+/* ---------- Report: every section as it looks now, in one standalone page ---------- */
+function reportSection(id){
+  const el=$(id).cloneNode(true); el.removeAttribute("style");
+  el.querySelectorAll(".seg").forEach(g=>{ const on=g.querySelector(".on"); const sp=document.createElement("span"); sp.className="rpt-val"; sp.textContent=on?on.textContent:""; g.replaceWith(sp); });
+  el.querySelectorAll("select").forEach(x=>{ const o=(x.id&&document.getElementById(x.id))||x; const sp=document.createElement("span"); sp.className="rpt-val"; sp.textContent=o.options[o.selectedIndex]?o.options[o.selectedIndex].text:""; x.replaceWith(sp); });
+  el.querySelectorAll("input[type=number]").forEach(x=>{ const sp=document.createElement("span"); sp.className="rpt-val"; sp.textContent=x.value!==""?moneyFull(+x.value):(x.placeholder?moneyFull(+x.placeholder):"—"); x.replaceWith(sp); });
+  el.querySelectorAll("input,button,details,.presets,.actions,.inputs,.mxbtns,.hidden").forEach(x=>x.remove());
+  return el.outerHTML;
+}
+function buildReport(){
+  const css=[...document.querySelectorAll("style")].map(x=>x.textContent).join("\n");
+  const extra=`body{background:var(--bg)}
+.rpt-main>section{margin-top:20px}
+.rpt-val{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--accS);color:var(--acc);font-weight:600;font-size:13px}
+.rpt-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 24px;margin-top:20px}
+.rpt-meta div{font-size:13px;color:var(--mute)}.rpt-meta b{display:block;color:var(--ink);font-size:14px;margin-top:2px}
+.rptbar{display:flex;gap:10px;align-items:center;margin-left:auto}
+.rptbar button{border:0;border-radius:999px;background:#fff;color:#1b3487;font-weight:600;font-size:13px;min-height:34px;padding:4px 16px;cursor:pointer}
+.top .wrap{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.scroll{max-height:none!important}
+tr.cat td:first-child::before,tr.cat.fold td:first-child::before{content:none}
+@page{size:landscape;margin:10mm}
+@media print{html{zoom:.72}.rptbar{display:none}#matrix td,#matrix th{position:static}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.card{box-shadow:none}.rpt-main>section{break-before:page}.rpt-main>section#overview{break-before:auto}.scroll{overflow:visible}body{background:#fff}tr,.kpi,.lock,.dv{break-inside:avoid}}`;
+  const ids=["overview","coverage","locked","cross","mapping"];
+  const meta=[["Source file",S.name||""],["Lines",fmtExact(S.rows.length)+" in file · "+fmtExact(S.filtered.length)+" after filters"],["Threshold",ruleLabel()],["Filters",filterLabel()],["Created",localDate()]];
+  return `<!DOCTYPE html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COOP threshold report ${esc(localDate())}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>${css}\n${extra}</style></head><body>
+<header class="top"><div class="wrap"><div class="brand">${document.querySelector(".top .mark").outerHTML}<div><h1>COOP threshold report</h1><p>${esc(S.name||"")} · ${esc(localDate())}</p></div></div>
+<div class="rptbar"><button onclick="print()">Print / save as PDF</button></div></div></header>
+<main class="wrap rpt-main"><div class="rpt-meta">${meta.map(([k,v])=>`<div>${esc(k)}<b>${esc(v)}</b></div>`).join("")}</div>
+${ids.map(reportSection).join("\n")}
+<p class="foot">${esc(document.querySelector(".foot")?document.querySelector(".foot").textContent:"")}</p></main></body></html>`;
+}
+async function downloadReport(){
+  if (!S.rows||!S.rows.length){ toast("Load a file first."); return; }
+  try{ const html=buildReport(); await saveFile("COOP threshold report "+localDate()+".html", new TextEncoder().encode(html)); }
+  catch(e){ toast("Couldn’t build the report."); console.error(e); }
+}
 async function copySummary(){
   const head=["COOP threshold scenario","Band: "+ruleLabel(),"Filters: "+filterLabel(),""].join("\n");
   const txt=head+"\n"+summaryAoa().map(r=>r.join("\t")).join("\n");
@@ -1013,6 +1054,7 @@ $("btnReset").addEventListener("click",()=>{ for (const k of FACETS) S.f[k].clea
 $("btnClearLocks").addEventListener("click",()=>{ S.locks=[]; refreshThr(); });
 $("btnExport").addEventListener("click",exportLines);
 $("btnCopy").addEventListener("click",copySummary);
+$("btnReport").addEventListener("click",downloadReport);
 $("btnLock").addEventListener("click",()=>{ const st=groupStats(S.filtered,S.groupBy);
   const groups=orderKeys("div",[...st.groups.keys()]).map(k=>{ const b=st.groups.get(k); return {k,pl:pctN(b.un,b.n)||0,pd:Math.max(0,Math.min(100,pctN(b.ud,b.d)||0)),ul:b.un,n:b.n}; });
   lockN++; S.locks.push({id:lockN,color:COLORS[(lockN-1)%COLORS.length],name:"#"+lockN+" "+ruleLabel(),band:ruleLabel(),filters:filterLabel(),scope:S.scope,thr:S.thr,t:st.tot,groups,dim:DIMS[S.groupBy].label});
