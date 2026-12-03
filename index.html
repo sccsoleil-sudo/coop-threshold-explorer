@@ -488,11 +488,11 @@ const BRAND_AXE_MAPPING = [
 ["VIC0","Vichy","SKIN CARE","LDB"],["LRP0","La Roche Posay","SKIN CARE","LDB"],["SKC0","Skinceuticals","SKIN CARE","LDB"],["CER0","CeraVe","SKIN CARE","LDB"],["SKB0","Skinbetter Science","SKIN CARE","LDB"],
 ["LAN0","Lancome","*General*","LPD"],["LAN2","Lancome","MAKE UP","LPD"],["LAN3","Lancome","SKIN CARE","LPD"],["LAN5","Lancome","FRAGRANCE","LPD"],
 ["BIO0","Biotherm","*General*","LPD"],["RPL0","Ralph Lauren","FRAGRANCE","LPD"],["ARM0","Armani","*General*","LPD"],["ARM2","Armani","MAKE UP","LPD"],["ARM5","Armani","FRAGRANCE","LPD"],
-["VKR0","Viktor & Rolf","FRAGRANCE","LPD"],["SHU0","Shu Uemura","*General*","LPD"],["KIE0","Kiehl's","*General*","LPD"],["MMM0","Maison Margiela","FRAGRANCE","LPD"],
+["VKR0","Viktor & Rolf","FRAGRANCE","LPD"],["KIE0","Kiehl's","*General*","LPD"],["MMM0","Maison Margiela","FRAGRANCE","LPD"],
 ["YSL0","Yves Saint Laurent","*General*","LPD"],["YSL2","Yves Saint Laurent","MAKE UP","LPD"],["YSL5","Yves Saint Laurent","FRAGRANCE","LPD"],["UDY0","Urban Decay","*General*","LPD"],
 ["ITC0","IT Cosmetics","*General*","LPD"],["ITC2","IT Cosmetics","MAKE UP","LPD"],["ITC3","IT Cosmetics","SKIN CARE","LPD"],["VAL0","Valentino","FRAGRANCE","LPD"],
 ["AZZ0","Azzaro","FRAGRANCE","LPD"],["MUG0","Mugler","FRAGRANCE","LPD"],["PRA0","Prada","FRAGRANCE","LPD"],["YTP0","Youth to the People","*General*","LPD"],["FRA5","Fragrances","FRAGRANCE","LPD"],
-["LOR0","L'Oreal Professionnel","HAIR","PPD"],["KER0","Kerastase","HAIR","PPD"],["MAT0","Matrix","HAIR","PPD"],["RKN0","Redken","HAIR","PPD"],["SHU0","Shu Uemura Pro","HAIR","PPD"],
+["LOR0","L'Oreal Professionnel","HAIR","PPD"],["KER0","Kerastase","HAIR","PPD"],["MAT0","Matrix","HAIR","PPD"],["RKN0","Redken","HAIR","PPD"],["SHU0","Shu Uemura","HAIR","PPD"],
 ["PUL0","Pulp Riot","HAIR","PPD"],["PUR0","Pureology","HAIR","PPD"],["FRA0","Fragrances","FRAGRANCE","PPD"]];
 const REASON_LABEL = {R07:"R07 · COOP - Commercial", R15:"R15 · EXR - Finance"};
 const UNID = "[UNIDENTIFIED]";
@@ -508,8 +508,8 @@ const BRAND_AXES = new Map(); for (const [,b,x,d] of BRAND_AXE_MAPPING){ const k
 const PORTFOLIO = {
   CPD:[["L'Oréal Paris","L'Oreal Paris"],["Garnier","Garnier"],["Maybelline New York","Maybelline"],["NYX Professional Makeup","NYX Prof. Make-up"],["essie","Essie"],["Thayers","Thayers"],["Carol's Daughter","Carol's Daughter"],["Mixa",null],["3CE",null],["Dr.G",null],["Dark & Lovely",null]],
   LDB:[["La Roche-Posay","La Roche Posay"],["Vichy","Vichy"],["CeraVe","CeraVe"],["SkinCeuticals","Skinceuticals"],["Skinbetter Science","Skinbetter Science"]],
-  LPD:[["Lancôme","Lancome"],["Yves Saint Laurent Beauty","Yves Saint Laurent"],["Armani Beauty","Armani"],["Kiehl's","Kiehl's"],["Biotherm","Biotherm"],["Valentino","Valentino"],["Prada","Prada"],["Mugler","Mugler"],["Azzaro","Azzaro"],["Maison Margiela","Maison Margiela"],["Viktor&Rolf","Viktor & Rolf"],["Ralph Lauren","Ralph Lauren"],["Urban Decay","Urban Decay"],["IT Cosmetics","IT Cosmetics"],["Shu Uemura","Shu Uemura"],["Youth To The People","Youth to the People"],["Fragrances (general)","Fragrances (LPD)"],["Helena Rubinstein",null],["Miu Miu",null],["Diesel",null],["Cacharel",null],["Aēsop",null],["Takami",null],["Carita",null],["Jacquemus",null]],
-  PPD:[["L'Oréal Professionnel","L'Oreal Professionnel"],["Kérastase","Kerastase"],["Redken","Redken"],["Matrix","Matrix"],["Pureology","Pureology"],["Shu Uemura Art of Hair","Shu Uemura Pro"],["Pulp Riot","Pulp Riot"],["Fragrances (general)","Fragrances (PPD)"],["Biolage",null],["Mizani",null]]};
+  LPD:[["Lancôme","Lancome"],["Yves Saint Laurent Beauty","Yves Saint Laurent"],["Armani Beauty","Armani"],["Kiehl's","Kiehl's"],["Biotherm","Biotherm"],["Valentino","Valentino"],["Prada","Prada"],["Mugler","Mugler"],["Azzaro","Azzaro"],["Maison Margiela","Maison Margiela"],["Viktor&Rolf","Viktor & Rolf"],["Ralph Lauren","Ralph Lauren"],["Urban Decay","Urban Decay"],["IT Cosmetics","IT Cosmetics"],["Youth To The People","Youth to the People"],["Fragrances (general)","Fragrances (LPD)"],["Helena Rubinstein",null],["Miu Miu",null],["Diesel",null],["Cacharel",null],["Aēsop",null],["Takami",null],["Carita",null],["Jacquemus",null]],
+  PPD:[["L'Oréal Professionnel","L'Oreal Professionnel"],["Kérastase","Kerastase"],["Redken","Redken"],["Matrix","Matrix"],["Pureology","Pureology"],["Shu Uemura","Shu Uemura"],["Pulp Riot","Pulp Riot"],["Fragrances (general)","Fragrances (PPD)"],["Biolage",null],["Mizani",null]]};
 const DIMS = {
   div:{label:"Division", order:DIV_ORDER},
   brand:{label:"Brand"},
@@ -564,9 +564,10 @@ function custKey(v){ return String(v??"").trim().replace(/\.0+$/,"").replace(/^0
 
 function enrich(o){
   const ba = String(o.ba??"").trim();
-  const div = DIV_MAPPING[ba] || (["CPD","LDB","LPD","PPD"].includes(ba.toUpperCase()) ? ba.toUpperCase() : UNID);
   const acro = String(o.text??"").trim().slice(0,4).toUpperCase();
-  const m = BA_LOOKUP.get(acro+"|"+div) || {brand:UNID, axe:"*General*"};
+  const shu = acro.startsWith("SHU"); /* Shu Uemura sits fully in PPD as one brand, whatever the Business Area */
+  const div = shu ? "PPD" : (DIV_MAPPING[ba] || (["CPD","LDB","LPD","PPD"].includes(ba.toUpperCase()) ? ba.toUpperCase() : UNID));
+  const m = BA_LOOKUP.get(acro+"|"+div) || (shu ? BA_LOOKUP.get("SHU0|PPD") : null) || {brand:UNID, axe:"*General*"};
   const id = custKey(o.custId);
   const nm = String(o.custName??"").trim();
   const cust = nm ? shortName(nm) : (id || "(unknown)");
@@ -970,7 +971,7 @@ function renderGaps(){
 function renderRules(){
   const codes=new Map(); for (const [a,b,x,d] of BRAND_AXE_MAPPING){ const k=bname(b,d); (codes.get(k)||codes.set(k,[]).get(k)).push(a+" "+(x==="*General*"?"General":x.toLowerCase())); }
   $("rules").innerHTML=`<div class="scroll"><table><thead><tr><th>Item Text prefix</th><th>Division</th><th>Brand</th><th>Axe</th></tr></thead><tbody>${BRAND_AXE_MAPPING.map(([a,b,x,d])=>`<tr><td><code>${a}</code></td><td>${d}</td><td>${esc(bname(b,d))}</td><td>${esc(x)}</td></tr>`).join("")}</tbody></table></div>
-  <p class="note">Business Area: ${Object.entries(DIV_MAPPING).map(([k,v])=>k+" → "+v).join(", ")}. Brand and Axe = first 4 characters of Item Text + division. Type of deduction: R07 → COOP - Commercial, R15 → EXR - Finance.</p>`;
+  <p class="note">Business Area: ${Object.entries(DIV_MAPPING).map(([k,v])=>k+" → "+v).join(", ")}. Brand and Axe = first 4 characters of Item Text + division. Shu Uemura (SHU codes) is counted as one brand under PPD, whatever the Business Area. Type of deduction: R07 → COOP - Commercial, R15 → EXR - Finance.</p>`;
   renderPortfolio();
 }
 function renderPortfolio(){
