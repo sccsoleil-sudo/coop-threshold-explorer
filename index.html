@@ -45,6 +45,17 @@ h1{font-size:clamp(22px,2.6vw,30px);line-height:1.1;margin:0;font-weight:700;let
 .secbar .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
 .secbar a{flex:none;color:var(--mute);text-decoration:none;font-size:14px;font-weight:500;padding:12px 12px;border-bottom:2px solid transparent}
 .secbar a:hover{color:var(--blue);border-bottom-color:var(--blue)}
+.vtabs{display:flex;gap:4px;align-items:center;padding:6px 12px 6px 0;margin-right:8px;border-right:1px solid var(--line);flex:none}
+.vtab{border:1px solid transparent;background:none;border-radius:999px;padding:6px 14px;font-weight:600;font-size:14px;color:var(--mute);cursor:pointer}
+.vtab.on{background:var(--blueS);color:var(--blue);border-color:color-mix(in srgb,var(--blue) 25%,transparent)}
+.secl{display:flex;gap:4px}
+#app.view-clr section.card:not(#clearing),#app.view-clr ~ .foot,#app.view-clr .foot{display:none}
+#app:not(.view-clr) #clearing{display:none}
+#app.export-all section.card{display:block!important}
+.secbar.view-clr .thr-only{display:none}
+#clrKpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1100px){#clrKpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#clrChart svg{display:block;width:100%;height:auto}
 /* generic */
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:clamp(16px,2vw,24px)}
 h2{font-size:18px;line-height:1.25;margin:0;color:var(--ink);font-weight:650}
@@ -293,7 +304,8 @@ body.mxfull{overflow:hidden}
   </div>
 </header>
 <nav class="secbar hidden" id="secbar" aria-label="Sections"><div class="wrap">
-  <a href="#overview">Threshold</a><a href="#coverage">Coverage</a><a href="#locked">Locked threshold</a><a href="#cross">Cross view</a><a href="#mapping">Brands</a>
+  <div class="vtabs" role="tablist"><button role="tab" class="vtab on" data-view="thr" aria-selected="true">Threshold explorer</button><button role="tab" class="vtab" data-view="clr" aria-selected="false">Clearing days</button></div>
+  <span class="thr-only secl"><a href="#overview">Threshold</a><a href="#coverage">Coverage</a><a href="#locked">Locked threshold</a><a href="#cross">Cross view</a><a href="#mapping">Brands</a></span>
 </div></nav>
 
 <main class="wrap">
@@ -433,6 +445,24 @@ body.mxfull{overflow:hidden}
         <p class="note" id="mxNote"></p>
       </section>
 
+      <section class="card" id="clearing" style="margin-top:0">
+        <div class="sec-h">
+          <div><h2>Clearing days</h2><p class="note">Days to clear = Clearing Date − Journal Entry Date, for cleared lines only (open lines are left out). The filters on the left apply; Period is the posting month. The threshold is the one set on the Threshold explorer tab.</p></div>
+          <div class="ctrls"><label for="clrRows">Rows</label><select id="clrRows"><option value="div">Division</option><option value="reason">Type of deduction</option><option value="cust">Client</option><option value="brand">Division › Brand</option></select></div>
+        </div>
+        <div id="clrEmpty" class="empty hidden">This file has no Clearing Date column, so clearing days can't be worked out. Load a cleared-items export that has Journal Entry Date and Clearing Date (the pending COOP export only has open lines).</div>
+        <div id="clrBody">
+          <div class="kpis" id="clrKpis"></div>
+          <h3 class="sub3" style="margin-top:22px">Average clearing days</h3>
+          <div class="scroll"><table id="clrTable"></table></div>
+          <h3 class="sub3" style="margin-top:22px">Last 5 business days of each clearing month</h3>
+          <div class="legend"><span><i style="background:var(--blue)"></i>% of lines</span><span><i style="background:var(--accf)"></i>% of $ (absolute amounts)</span></div>
+          <div id="clrChart"></div>
+          <div class="scroll" style="margin-top:12px"><table id="clrMonths"></table></div>
+          <p class="note">Business days are Monday to Friday, without Ontario statutory holidays and the Civic Holiday. The window runs from the 5th-last business day to the last day of the month, so weekend clearings inside it count. With about 21 business days a month, an even spread would put about 24% of clearing in the window.</p>
+        </div>
+      </section>
+
       <section class="card" id="mapping">
         <div class="sec-h"><div><h2>Brands by division</h2><p class="note">L'Oréal's four divisions and their brands.</p></div></div>
         <div class="scroll"><table id="portfolio"></table></div>
@@ -493,11 +523,11 @@ const COLORS = ["#2649B2","#B55CE6","#C98A2C","#1E8B7B","#C0392B","#5B8DEF","#8B
 /* ---------- State ---------- */
 const S = {rows:[], headers:[], data:[], name:"", sample:false, mode:"under", thr:500, min:0, scope:"single",
   groupBy:"div", per:{}, exNeg:false, f:Object.fromEntries(FACETS.map(k=>[k,new Set()])),
-  xMax:1000, mxL:"2", mxC:"reason", collapsed:new Set(), bcollapsed:new Set(), mxM:"pl", mxAll:false, sort:{k:"d",dir:-1}, barsAll:false, locks:[], filtered:[], curve:null};
+  xMax:1000, mxL:"2", mxC:"reason", collapsed:new Set(), bcollapsed:new Set(), mxM:"pl", mxAll:false, clrRows:"div", view:"thr", sort:{k:"d",dir:-1}, barsAll:false, locks:[], filtered:[], curve:null};
 try { const saved = JSON.parse(localStorage.getItem("coopThrPrefs-v2")||"{}");
-  for (const k of ["mode","thr","min","mxL","mxC","mxM","mxAll","exNeg"]) if (saved[k] !== undefined) S[k] = saved[k]; } catch(e) {}
+  for (const k of ["mode","thr","min","mxL","mxC","mxM","mxAll","clrRows","exNeg"]) if (saved[k] !== undefined) S[k] = saved[k]; } catch(e) {}
 if (!["sum","reason","axe","period","cust"].includes(S.mxC)) S.mxC="reason"; if (!["1","2","3"].includes(String(S.mxL))) S.mxL="2";
-function savePrefs(){ try{ localStorage.setItem("coopThrPrefs-v2", JSON.stringify({mode:S.mode,thr:S.thr,min:S.min,mxL:S.mxL,mxC:S.mxC,mxM:S.mxM,mxAll:S.mxAll,exNeg:S.exNeg})); }catch(e){} }
+function savePrefs(){ try{ localStorage.setItem("coopThrPrefs-v2", JSON.stringify({mode:S.mode,thr:S.thr,min:S.min,mxL:S.mxL,mxC:S.mxC,mxM:S.mxM,mxAll:S.mxAll,clrRows:S.clrRows,exNeg:S.exNeg})); }catch(e){} }
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -541,7 +571,7 @@ function enrich(o){
   const cust = nm ? shortName(nm) : (id || "(unknown)");
   const rc = String(o.reason??"").trim().toUpperCase();
   return {amount:o.amount, div, brand:m.brand, axe:m.axe, acro, cust, custId:id,
-    reason: REASON_LABEL[rc] || rc || "(blank)", period:o.period, i:o.i};
+    reason: REASON_LABEL[rc] || rc || "(blank)", period:o.period, jd:o.jd??null, cd:o.cd??null, i:o.i};
 }
 
 function parseWorkbook(wb){
@@ -560,7 +590,8 @@ function parseData(data, sn){
     custId: findCol(H,["Customer","Customer ID","Customer Number","Sold-To Party"],["customer"],["name"]),
     custName: findCol(H,["Customer Name","Name"],["customer name"]),
     reason: findCol(H,["Reason Code","RC"],["reason"]),
-    date: findCol(H,["Journal Entry Date","Posting Date","Document Date","Baseline Date"],["entry date","posting date"])};
+    date: findCol(H,["Journal Entry Date","Posting Date","Document Date","Baseline Date"],["entry date","posting date"]),
+    clr: findCol(H,["Clearing Date","Clearing date","Clearing"],["clearing date"])};
   if (c.amount<0) throw new Error("Could not find an Amount column (Amount (CoCode Crcy), SUBI $ or Amount).");
   if (c.ba<0) throw new Error("Could not find the Business Area column, which gives the division.");
   const rows=[]; let skipped=0;
@@ -569,11 +600,79 @@ function parseData(data, sn){
     const ba = row[c.ba]; if (String(ba??"").trim()===""){ skipped++; continue; }
     rows.push(enrich({amount, ba, text:c.text>=0?row[c.text]:"", custId:c.custId>=0?row[c.custId]:"",
       custName:c.custName>=0?row[c.custName]:"", reason:c.reason>=0?row[c.reason]:"",
-      period:c.date>=0?period(row[c.date]):"(no date)", i:r})); }
+      period:c.date>=0?period(row[c.date]):"(no date)", jd:c.date>=0?dayNum(row[c.date]):null, cd:c.clr>=0?dayNum(row[c.clr]):null, i:r})); }
   if (!rows.length) throw new Error("No rows with a numeric Amount were found.");
   return {rows, headers:H, data, sheet:sn, skipped, cols:c};
 }
 
+/* ---------- Clearing days (needs Journal Entry Date + Clearing Date) ---------- */
+function dayNum(v){
+  if (v instanceof Date && !isNaN(v)) return Math.round(Date.UTC(v.getFullYear(),v.getMonth(),v.getDate())/864e5);
+  if (typeof v==="number" && v>20000){ const p=XLSX.SSF.parse_date_code(v); if (p) return Math.round(Date.UTC(p.y,p.m-1,p.d)/864e5); }
+  if (typeof v==="string"){ let m=v.match(/(20\d\d)[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return Math.round(Date.UTC(+m[1],+m[2]-1,+m[3])/864e5);
+    m=v.match(/(\d{1,2})[/.](\d{1,2})[/.](20\d\d)/); if (m){ const a=+m[1], b=+m[2]; const [mo,d]= v.includes(".")||a>12 ? [b,a] : [a,b]; return Math.round(Date.UTC(+m[3],mo-1,d)/864e5); } }
+  return null; }
+const dnDate=n=>new Date(n*864e5), wkday=n=>(n+4)%7; /* 0 = Sunday */
+const HOL=new Map();
+function holidays(y){ if (HOL.has(y)) return HOL.get(y); const s=new Set(), D=(m,d)=>Math.round(Date.UTC(y,m-1,d)/864e5);
+  const nthMon=(m,n)=>{ let d=D(m,1); while (wkday(d)!==1) d++; return d+7*(n-1); };
+  const obs=d=>{ const w=wkday(d); return w===6?d+2:w===0?d+1:d; };
+  s.add(obs(D(1,1))); s.add(nthMon(2,3));
+  { const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h-7*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1; s.add(D(mo,da)-2); }
+  { let d=D(5,24); while (wkday(d)!==1) d--; s.add(d); }
+  s.add(obs(D(7,1))); s.add(nthMon(8,1)); s.add(nthMon(9,1)); s.add(nthMon(10,2));
+  { let d=D(12,25); for (let k=0;k<2;k++){ while (wkday(d)===0||wkday(d)===6||s.has(d)) d++; s.add(d); d++; } }
+  HOL.set(y,s); return s; }
+const WIN=new Map();
+function last5(ym){ if (WIN.has(ym)) return WIN.get(ym); const [y,m]=ym.split("-").map(Number);
+  const end=Math.round(Date.UTC(y,m,0)/864e5); const h=holidays(y); let d=end, n=0, start=end;
+  while (n<5){ if (wkday(d)!==0&&wkday(d)!==6&&!h.has(d)){ n++; start=d; } d--; }
+  const w={start,end}; WIN.set(ym,w); return w; }
+const ymOf=n=>{ const t=dnDate(n); return t.getUTCFullYear()+"-"+String(t.getUTCMonth()+1).padStart(2,"0"); };
+const mdOf=n=>dnDate(n).toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"});
+function moneyK(v){ const a=Math.abs(v), s=v<0?"-$":"$"; return a>=1e6?s+(a/1e6).toFixed(a>=1e7?0:1)+"M":a>=1e3?s+Math.round(a/1e3)+"K":s+Math.round(a); }
+function clrBlank(){ return {n:0,d:0,ad:0,days:[],un:0,und:0,ov:0,ovd:0,l5:0,l5a:0}; }
+function clrAdd(b,r){ b.n++; b.d+=r.amount; b.ad+=Math.abs(r.amount); b.days.push(r.days);
+  if (inBand(r)){ b.un++; b.und+=r.days; } else if (r.amount>ruleMax(r)){ b.ov++; b.ovd+=r.days; }
+  if (r.inL5){ b.l5++; b.l5a+=Math.abs(r.amount); } }
+const avg=(s,n)=>n?s/n:null, med=a=>{ if (!a.length) return null; const s=[...a].sort((x,y)=>x-y), k=s.length>>1; return s.length%2?s[k]:(s[k-1]+s[k])/2; };
+const dShow=v=>v==null?"—":(v<10?v.toFixed(1):Math.round(v).toLocaleString("en-US"));
+function renderClearing(){
+  const has=S.rows.some(r=>r.cd!=null);
+  $("clrEmpty").classList.toggle("hidden",has); $("clrBody").classList.toggle("hidden",!has);
+  if (!has) return;
+  const rows=S.filtered.filter(r=>r.cd!=null&&r.jd!=null&&r.cd>=r.jd);
+  for (const r of rows){ r.days=r.cd-r.jd; const w=last5(ymOf(r.cd)); r.inL5=r.cd>=w.start&&r.cd<=w.end; }
+  const tot=clrBlank(); rows.forEach(r=>clrAdd(tot,r));
+  const cutTxt=S.scope==="per"?"per-division cutoffs":(bandMin()>0?moneyFull(bandMin())+"–"+moneyFull(S.thr):"≤ "+moneyFull(S.thr));
+  $("clrKpis").innerHTML=!tot.n?'<div class="empty" style="grid-column:1/-1">No cleared lines match these filters.</div>':`
+  <div class="kpi hi"><div class="n">Average days to clear</div><div class="v">${dShow(avg(tot.days.reduce((a,b)=>a+b,0),tot.n))}</div><div class="s">median ${dShow(med(tot.days))} · ${fmtExact(tot.n)} cleared lines · ${moneyK(tot.d)}</div></div>
+  <div class="kpi hi"><div class="n">Cleared in the last 5 business days</div><div class="v">${pctS(tot.l5,tot.n)}</div><div class="s">of lines · ${pctS(tot.l5a,tot.ad)} of $ · each clearing month</div></div>
+  <div class="kpi"><div class="n">At or under the threshold (${esc(cutTxt)})</div><div class="v">${dShow(avg(tot.und,tot.un))} <small style="font-size:14px;font-weight:600;color:var(--mute)">days</small></div><div class="s">${fmtExact(tot.un)} lines · ${pctS(tot.un,tot.n)} of cleared lines</div></div>
+  <div class="kpi"><div class="n">Over the threshold</div><div class="v">${dShow(avg(tot.ovd,tot.ov))} <small style="font-size:14px;font-weight:600;color:var(--mute)">days</small></div><div class="s">${fmtExact(tot.ov)} lines · credits not in either</div></div>`;
+  /* rows table */
+  const dim=S.clrRows, key=r=>dim==="brand"?r.div+" · "+r.brand:r[dim];
+  const g=new Map(); for (const r of rows){ const k=key(r); if (!g.has(k)) g.set(k,clrBlank()); clrAdd(g.get(k),r); }
+  let keys=[...g.keys()]; keys = dim==="div"||dim==="reason" ? orderKeys(dim,keys,k=>g.get(k).n) : keys.sort((a,b)=>g.get(b).n-g.get(a).n);
+  const lbl={div:"Division",reason:"Type of deduction",cust:"Client",brand:"Division · Brand"}[dim];
+  const tr=(k,b,cls)=>`<tr${cls?` class="${cls}"`:""}><td>${esc(k)}${dim==="div"&&DIV_NAME[k]?` <span class="note" style="font-weight:500">${esc(DIV_NAME[k])}</span>`:""}</td><td>${fmtExact(b.n)}</td><td>${moneyK(b.d)}</td><td class="pc">${dShow(avg(b.days.reduce((x,y)=>x+y,0),b.n))}</td><td>${dShow(med(b.days))}</td><td>${fmtExact(b.un)}</td><td class="pc">${dShow(avg(b.und,b.un))}</td><td>${fmtExact(b.ov)}</td><td>${dShow(avg(b.ovd,b.ov))}</td><td class="pc">${pctS(b.l5,b.n)}</td><td>${pctS(b.l5a,b.ad)}</td></tr>`;
+  $("clrTable").innerHTML=`<thead><tr><th>${lbl}</th><th>Cleared lines</th><th>Net $</th><th class="pc">Avg days</th><th>Median days</th><th>Lines ≤ cutoff</th><th class="pc">Avg days ≤ cutoff</th><th>Lines over</th><th>Avg days over</th><th class="pc">Last 5 BD % lines</th><th>Last 5 BD % $</th></tr></thead><tbody>${keys.map(k=>tr(k,g.get(k))).join("")}${tr("Total",tot,"tot")}</tbody>`;
+  /* month table + chart */
+  const mm=new Map(); for (const r of rows){ const k=ymOf(r.cd); if (!mm.has(k)) mm.set(k,clrBlank()); clrAdd(mm.get(k),r); }
+  const ms=[...mm.keys()].sort();
+  $("clrMonths").innerHTML=`<thead><tr><th>Clearing month</th><th>Last 5 business days</th><th>Lines cleared</th><th>Net $ cleared</th><th class="pc">% lines in last 5 BD</th><th class="pc">% $ in last 5 BD</th><th>Avg days</th></tr></thead><tbody>${ms.map(k=>{ const b=mm.get(k), w=last5(k);
+    return `<tr><td>${k}</td><td>${mdOf(w.start)} – ${mdOf(w.end)}</td><td>${fmtExact(b.n)}</td><td>${moneyK(b.d)}</td><td class="pc">${pctS(b.l5,b.n)}</td><td class="pc">${pctS(b.l5a,b.ad)}</td><td>${dShow(avg(b.days.reduce((x,y)=>x+y,0),b.n))}</td></tr>`; }).join("")}${(()=>`<tr class="tot"><td>All months</td><td></td><td>${fmtExact(tot.n)}</td><td>${moneyK(tot.d)}</td><td class="pc">${pctS(tot.l5,tot.n)}</td><td class="pc">${pctS(tot.l5a,tot.ad)}</td><td>${dShow(avg(tot.days.reduce((x,y)=>x+y,0),tot.n))}</td></tr>`)()}</tbody>`;
+  const W=Math.max(560,ms.length*58), H=240, P={l:40,r:10,t:16,b:30}, iw=W-P.l-P.r, ih=H-P.t-P.b, bw=iw/Math.max(1,ms.length);
+  const y=v=>P.t+ih-ih*v/100; let svg=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Share cleared in the last 5 business days, by clearing month">`;
+  for (const t of [0,25,50,75,100]) svg+=`<line x1="${P.l}" x2="${W-P.r}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="${P.l-6}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="var(--mute)">${t}%</text>`;
+  ms.forEach((k,i)=>{ const b=mm.get(k), pl=pctN(b.l5,b.n)||0, pd=pctN(b.l5a,b.ad)||0, x=P.l+i*bw+bw*0.15, w2=bw*0.34;
+    svg+=`<rect x="${x}" y="${y(pl)}" width="${w2}" height="${ih-(y(pl)-P.t)}" rx="2" fill="var(--blue)"><title>${k}: ${pctS(b.l5,b.n)} of lines</title></rect><rect x="${x+w2+2}" y="${y(pd)}" width="${w2}" height="${ih-(y(pd)-P.t)}" rx="2" fill="var(--accf)"><title>${k}: ${pctS(b.l5a,b.ad)} of $</title></rect><text x="${P.l+i*bw+bw/2}" y="${H-10}" text-anchor="middle" font-size="11" fill="var(--mute)">${k.slice(2)}</text>`; });
+  svg+=`<line x1="${P.l}" x2="${W-P.r}" y1="${y(24)}" y2="${y(24)}" stroke="var(--ink)" stroke-dasharray="4 4" opacity=".5"/><text x="${W-P.r}" y="${P.t+10}" text-anchor="end" font-size="11" fill="var(--mute)">- - - even spread ≈ 24%</text></svg>`;
+  $("clrChart").innerHTML=svg;
+}
+function setView(v){ S.view=v; $("app").classList.toggle("view-clr",v==="clr"); $("secbar").classList.toggle("view-clr",v==="clr");
+  document.querySelectorAll("[data-view]").forEach(b=>{ b.classList.toggle("on",b.dataset.view===v); b.setAttribute("aria-selected",String(b.dataset.view===v)); });
+  try{ localStorage.setItem("coopView",v); }catch(e){} window.scrollTo({top:0}); }
 /* ---------- Sample data (synthetic) ---------- */
 function sampleData(){
   let seed=20261203; const rnd=()=>{ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
@@ -582,7 +681,7 @@ function sampleData(){
   const byDiv={}; for (const [a,,,d] of BRAND_AXE_MAPPING) (byDiv[d]=byDiv[d]||[]).push(a);
   const baOf={CPD:"02AA",PPD:"02AB",LPD:"02AC",LDB:"02AD"};
   const clients=Array.from({length:45},(_,i)=>String(10118001+i*13));
-  const H=["Business Area","Customer","Customer Name","Item Text","Reason Code","Amount (CoCode Crcy)","Journal Entry Date","Assignment"];
+  const H=["Business Area","Customer","Customer Name","Item Text","Reason Code","Amount (CoCode Crcy)","Journal Entry Date","Assignment","Clearing Date"];
   const data=[H]; const now=new Date();
   for (let i=0;i<7000;i++){
     const div=pick(["CPD","CPD","CPD","CPD","LDB","LDB","LPD","LPD","PPD"]);
@@ -591,7 +690,9 @@ function sampleData(){
     const name = "Sample client "+id.slice(-3);
     let amt = Math.exp(5.6+1.5*gauss()); if (div==="CPD") amt*=1.4; if (rnd()<0.06) amt=-amt*0.5;
     const d=new Date(now.getFullYear(), now.getMonth()-Math.floor(rnd()*18), 1+Math.floor(rnd()*27));
-    data.push([baOf[div], id, name, acro+" COOP "+pick(["FLYER","DISPLAY","EVENT","ONLINE","SAMPLING"]), pick(["R07","R07","R07","R15"]), Math.round(amt*100)/100, d, "A"+(100000+i)]);
+    let cd=null; if (rnd()<0.8){ const lag=Math.round(Math.exp(3.2+0.8*gauss())*(Math.abs(amt)<500?1.6:1)); cd=new Date(d.getFullYear(),d.getMonth(),d.getDate()+lag);
+      if (rnd()<0.55){ const e=new Date(cd.getFullYear(),cd.getMonth()+1,0); cd=new Date(e.getFullYear(),e.getMonth(),e.getDate()-Math.floor(rnd()*7)); } if (cd>now) cd=null; }
+    data.push([baOf[div], id, name, acro+" COOP "+pick(["FLYER","DISPLAY","EVENT","ONLINE","SAMPLING"]), pick(["R07","R07","R07","R15"]), Math.round(amt*100)/100, d, "A"+(100000+i), cd]);
   }
   const ws=XLSX.utils.aoa_to_sheet(data); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"SAPUI5 Export");
   return parseWorkbook(XLSX.read(XLSX.write(wb,{type:"array",bookType:"xlsx"}),{type:"array",cellDates:true}));
@@ -890,7 +991,7 @@ function refreshThr(){ cancelAnimationFrame(rafT); rafT=requestAnimationFrame(()
   $("bigThr").textContent = S.scope==="per" ? "Per "+DIMS[S.groupBy].label.toLowerCase() : moneyFull(S.thr);
   $("bigThr").classList.toggle("small",S.scope==="per"); paintHist();
   const lo=bandMin(); $("ruleTxt").textContent = S.scope==="per" ? ruleLabel() : (lo>0 ? moneyFull(lo)+" ≤ Amount ≤ "+moneyFull(S.thr) : "0 < Amount ≤ "+moneyFull(S.thr));
-  renderKpis(st); renderFinding(st); renderCurves(); renderDivMarks(); renderBars(st); renderMatrix(); renderGaps(); renderLocks(); savePrefs(); saveUi(); }); }
+  renderKpis(st); renderFinding(st); renderCurves(); renderDivMarks(); renderBars(st); renderMatrix(); renderClearing(); renderGaps(); renderLocks(); savePrefs(); saveUi(); }); }
 function syncControls(){
   document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("on",b.dataset.mode===S.mode));
   document.querySelectorAll("[data-scope]").forEach(b=>b.classList.toggle("on",b.dataset.scope===S.scope));
@@ -973,7 +1074,7 @@ function buildReport(){
 tr.cat td:first-child::before,tr.cat.fold td:first-child::before{content:none}
 @page{size:landscape;margin:10mm}
 @media print{html{zoom:.72}.rptbar{display:none}#matrix td,#matrix th{position:static}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.card{box-shadow:none}.rpt-main>section{break-before:page}.rpt-main>section#overview{break-before:auto}.scroll{overflow:visible}body{background:#fff}tr,.kpi,.lock,.dv{break-inside:avoid}}`;
-  const ids=["overview","coverage","locked","cross","mapping"];
+  const ids=["overview","coverage","locked","cross",...(S.rows.some(r=>r.cd!=null)?["clearing"]:[]),"mapping"];
   const meta=[["Lines",fmtExact(S.rows.length)+" in file · "+fmtExact(S.filtered.length)+" after filters"],["Threshold",ruleLabel()],["Filters",filterLabel()],["Created",localDate()]];
   return `<!DOCTYPE html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>COOP threshold report ${esc(localDate())}</title>
@@ -1014,7 +1115,7 @@ async function exportPpt(){
   if (!S.rows||!S.rows.length){ toast("Load a file first."); return; }
   toast("Building the PowerPoint…");
   try{ await loadPptx(); }catch(e){ toast("Couldn’t load the PowerPoint library. Check the connection and try again."); return; }
-  const root=document.documentElement, prevTheme=root.getAttribute("data-theme"); root.setAttribute("data-theme","light");
+  const root=document.documentElement, prevTheme=root.getAttribute("data-theme"); root.setAttribute("data-theme","light"); $("app").classList.add("export-all");
   try{
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   const probe=document.createElement("span"); probe.style.display="none"; document.body.appendChild(probe);
@@ -1079,12 +1180,25 @@ async function exportPpt(){
   { const sel=id=>{ const o=$(id); return o.options[o.selectedIndex].text; };
     const sub="Rows: "+sel("mxL")+" · Columns: "+sel("mxC")+(S.mxC==="sum"?"":" · Show: "+sel("mxM"));
     tableSlides("Cross view",sub,domTable($("matrix")),{rows:15,colChunk:12,firstW:2.6}); }
+  /* clearing days */
+  if (S.rows.some(r=>r.cd!=null)&&$("clrKpis").querySelector(".kpi")){
+    const s=slide("Clearing days","Days to clear = Clearing Date − Journal Entry Date, cleared lines only · "+filterLabel());
+    [...$("clrKpis").querySelectorAll(".kpi")].forEach((el,i)=>{ const x=0.45+i*3.13; card(s,x,1.1,2.98,1.6);
+      s.addText(el.querySelector(".n").innerText,{x:x+0.18,y:1.18,w:2.65,h:0.45,fontFace:F,fontSize:10,bold:true,color:MUTE,margin:0,valign:"top"});
+      s.addText(el.querySelector(".v").innerText.replace(/\s+/g," "),{x:x+0.18,y:1.65,w:2.65,h:0.55,fontFace:F,fontSize:26,bold:true,color:i<2?ACC:INK,margin:0});
+      s.addText(el.querySelector(".s").innerText,{x:x+0.18,y:2.22,w:2.65,h:0.4,fontFace:F,fontSize:9,color:MUTE,margin:0,valign:"top"}); });
+    const svg=$("clrChart").querySelector("svg"); if (svg){ const im=await svgPng(svg); card(s,0.45,2.9,W-0.9,4.05);
+      s.addText("Share cleared in the last 5 business days of each clearing month",{x:0.65,y:3.0,w:8,h:0.3,fontFace:F,fontSize:12,bold:true,color:INK,margin:0});
+      s.addText([{text:"■ ",options:{color:BLUE}},{text:"% of lines   ",options:{color:MUTE}},{text:"■ ",options:{color:V("--accf")}},{text:"% of $",options:{color:MUTE}}],{x:0.65,y:3.3,w:6,h:0.3,fontFace:F,fontSize:10,margin:0});
+      const iw=W-1.3, ih=Math.min(3.25,iw*im.h/im.w); s.addImage({data:im.data,x:0.65,y:3.62,w:iw,h:ih}); }
+    tableSlides("Average clearing days","Rows: "+$("clrRows").options[$("clrRows").selectedIndex].text,domTable($("clrTable")),{rows:16,firstW:2.8});
+    tableSlides("Last 5 business days by clearing month","Business days = Mon–Fri without Ontario holidays",domTable($("clrMonths")),{rows:16,firstW:1.8}); }
   /* 6 brands by division */
   tableSlides("Brands by division","L'Oréal's four divisions, their brands and Item Text codes",domTable($("portfolio")),{rows:17,firstW:2.8,colW:{1:6.2,2:1.4,3:1.4},left:[1],font:9});
   const data=await pptx.write({outputType:"uint8array"});
   await saveFile("COOP threshold report "+date+".pptx", data);
   } catch(e){ console.error(e); toast("Couldn’t build the PowerPoint."); }
-  finally{ document.querySelectorAll("body>span[style*='display: none']").forEach(x=>{ if (!x.id) x.remove(); }); if (prevTheme==null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme",prevTheme); }
+  finally{ $("app").classList.remove("export-all"); document.querySelectorAll("body>span[style*='display: none']").forEach(x=>{ if (!x.id) x.remove(); }); if (prevTheme==null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme",prevTheme); }
 }
 async function copySummary(){
   const head=["COOP threshold scenario","Band: "+ruleLabel(),"Filters: "+filterLabel(),""].join("\n");
@@ -1153,6 +1267,9 @@ $("btnExport").addEventListener("click",exportLines);
 $("btnCopy").addEventListener("click",copySummary);
 $("btnReport").addEventListener("click",downloadReport);
 $("btnPpt").addEventListener("click",exportPpt);
+$("clrRows").value=S.clrRows; $("clrRows").addEventListener("change",e=>{ S.clrRows=e.target.value; refreshThr(); });
+document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view)));
+try{ if (localStorage.getItem("coopView")==="clr") setView("clr"); }catch(e){}
 $("btnLock").addEventListener("click",()=>{ const st=groupStats(S.filtered,S.groupBy);
   const groups=orderKeys("div",[...st.groups.keys()]).map(k=>{ const b=st.groups.get(k); return {k,pl:pctN(b.un,b.n)||0,pd:Math.max(0,Math.min(100,pctN(b.ud,b.d)||0)),ul:b.un,n:b.n}; });
   lockN++; S.locks.push({id:lockN,color:COLORS[(lockN-1)%COLORS.length],name:"#"+lockN+" "+ruleLabel(),band:ruleLabel(),filters:filterLabel(),scope:S.scope,thr:S.thr,t:st.tot,groups,dim:DIMS[S.groupBy].label});
