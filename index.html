@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COOP Threshold Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an AR analyst's working instrument; exact, calm, no decoration.
+   IDEA: the COOP one-pager's "Threshold vs Total" made live: a dollar scale you slide along, sliced by brand, axe, division and client.
+   PICTURE: the cutoff scale itself, with the distribution of COOP lines drawn above it, purple where lines fall in band; then the coverage curve.
+   COLOUR and TYPE: one-pager blue #2649B2 for structure and the header band, purple #B55CE6 for "in band", cool grey ground, white cards. Inter, tabular figures.
+   LAYOUT: blue header band, sticky section bar, filter rail on the left, scale + KPIs first, then curve, locked threshold, cross view, brands. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f2f4f9,#0c0f1c);--card:light-dark(#ffffff,#151a2d);--panel:light-dark(#f6f7fb,#1b2137);
+  --ink:light-dark(#151a2b,#e8eaf4);--mute:light-dark(#5d6378,#9aa1b8);--line:light-dark(#e2e5ee,#283050);
+  --blue:light-dark(#2649B2,#91a8ff);--blueD:light-dark(#1b3487,#1a2557);--blueS:light-dark(#e8edfb,#1c2550);
+  --acc:light-dark(#8a36c2,#d39bf5);--accf:light-dark(#B55CE6,#b97be6);--accS:light-dark(#f4e9fb,#2b2140);
+  --track:light-dark(#e9ecf4,#232a44);--warn:light-dark(#9a5b00,#f0b45a);--warnbg:light-dark(#fff5e2,#2a2314);
+  --shadow:light-dark(0 1px 2px rgba(20,30,70,.06),0 1px 2px rgba(0,0,0,.4));--onblue:#ffffff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accf);outline-offset:2px}
+.wrap{max-width:1440px;margin:0 auto;padding:0 max(3vw,16px)}
+.hidden{display:none!important}
+code{font-size:.92em;background:var(--panel);padding:1px 5px;border-radius:4px}
+/* header band */
+.top{background:var(--blueD);color:var(--onblue)}
+.top .wrap{display:flex;gap:18px 32px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-top:22px;padding-bottom:22px}
+.brand{display:flex;gap:14px;align-items:center}
+.mark{width:42px;height:42px;flex:none}
+h1{font-size:clamp(22px,2.6vw,30px);line-height:1.1;margin:0;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+.top p{margin:3px 0 0;font-size:14px;color:rgba(255,255,255,.78);max-width:70ch}
+.pill{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:5px 6px 5px 14px;font-size:13px}
+.pill b{font-weight:600}
+.pill button{border:0;border-radius:999px;background:#fff;color:#1b3487;font-weight:600;font-size:13px;min-height:32px;padding:4px 14px}
+/* section bar */
+.secbar{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.secbar .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.secbar a{flex:none;color:var(--mute);text-decoration:none;font-size:14px;font-weight:500;padding:12px 12px;border-bottom:2px solid transparent}
+.secbar a:hover{color:var(--blue);border-bottom-color:var(--blue)}
+/* generic */
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:clamp(16px,2vw,24px)}
+h2{font-size:18px;line-height:1.25;margin:0;color:var(--ink);font-weight:650}
+.note{font-size:13px;color:var(--mute);margin:3px 0 0}
+.sec-h{display:flex;justify-content:space-between;align-items:flex-end;gap:12px 16px;flex-wrap:wrap;margin-bottom:16px}
+section{margin-top:20px}
+.btn{min-height:40px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:550;font-size:14px;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:var(--blue);color:var(--blue)}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#0c0f1c)}
+.btn.pri:hover{filter:brightness(1.08);color:light-dark(#fff,#0c0f1c)}
+.btn.sm{min-height:32px;padding:4px 12px;font-size:13px;border-radius:8px}
+.btn svg{width:16px;height:16px;flex:none}
+.notice{background:var(--warnbg);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:13px;margin:0 0 16px}
+/* landing */
+.land{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:stretch;margin-top:28px}
+@media(max-width:860px){.land{grid-template-columns:minmax(0,1fr)}}
+.land h2{font-size:clamp(24px,3vw,34px);line-height:1.1;text-wrap:balance;color:var(--blue)}
+.steps{list-style:none;padding:0;margin:18px 0;display:grid;gap:12px}
+.steps li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;align-items:start;font-size:15px}
+.steps li span{width:30px;height:30px;border-radius:50%;background:var(--accS);color:var(--acc);display:grid;place-items:center;font-weight:700;font-size:14px}
+.drop{border:2px dashed color-mix(in srgb,var(--blue) 35%,var(--line));border-radius:16px;padding:34px 20px;text-align:center;background:var(--blueS);cursor:pointer;transition:border-color .15s,background .15s;display:grid;gap:6px;justify-items:center}
+.drop.over,.drop:hover{border-color:var(--accf);background:var(--accS)}
+.drop svg{width:40px;height:40px;color:var(--blue)}
+.drop b{font-size:17px}
+.status{margin-top:10px;font-size:14px;min-height:1.5em}
+.status.err{color:#c0392b}
+.prev{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:16px;box-shadow:var(--shadow)}
+.prev-h{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:650;color:var(--mute)}
+.ppill{background:var(--accS);color:var(--acc);border-radius:999px;padding:4px 12px;font-weight:700;font-size:14px}
+.prev-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;flex:1}
+.pc2{background:var(--panel);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.pc2 b{font-size:18px;color:var(--blue);line-height:1}
+.pc2 small{font-size:12px;color:var(--mute);margin-top:-4px}
+.pc2{justify-content:space-between}
+.pv{font-size:30px;font-weight:700;color:var(--acc);letter-spacing:-.02em;line-height:1.1;margin:4px 0}
+.pv small{font-size:12px;color:var(--mute);font-weight:500;letter-spacing:0;margin:0}
+.pr{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;gap:8px;font-size:12px;color:var(--mute);font-weight:600}
+.prev-tree{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}
+.tg{background:var(--blueS);color:var(--blue);border-radius:999px;padding:3px 10px;font-weight:600}
+.tg.alt{background:var(--accS);color:var(--acc)}
+.arr{color:var(--mute)}
+.prev .cap{font-size:12px;color:var(--mute)}
+.prev .key:first-child{margin-left:0}
+/* app layout */
+.layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;align-items:start;margin-top:20px}
+@media(max-width:1060px){.layout{grid-template-columns:minmax(0,1fr)}}
+aside.card{position:sticky;top:60px;max-height:calc(100vh - 76px);overflow:auto;padding:18px}
+@media(max-width:1060px){aside.card{position:static;max-height:none}}
+.rail-h{display:flex;justify-content:space-between;align-items:center}
+.lbl{font-size:12px;font-weight:600;color:var(--mute);margin:14px 0 5px;display:block}
+.ms{position:relative}
+.ms-btn{width:100%;min-height:40px;text-align:left;padding:8px 32px 8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative;font-size:14px}
+.ms-btn::after{content:"";position:absolute;right:14px;top:50%;width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:translateY(-70%) rotate(45deg)}
+.ms-btn.on{border-color:var(--accf);background:var(--accS);color:var(--acc);font-weight:600}
+.ms-pop{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 4px);background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(10,20,60,.18);padding:8px}
+@media(max-width:1060px){.ms-pop{position:static;margin-top:4px;box-shadow:none}}
+.ms-pop input[type=search]{width:100%;min-height:38px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px}
+.ms-act{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.ms-act button{font-size:12px;padding:4px 9px;border:1px solid var(--line);border-radius:6px;background:var(--panel);min-height:28px}
+.ms-list{max-height:260px;overflow:auto}
+.ms-opt{display:flex;gap:8px;align-items:center;padding:6px 6px;border-radius:6px;font-size:13px;cursor:pointer}
+.ms-opt:hover{background:var(--panel)}
+.ms-opt input{width:16px;height:16px;accent-color:var(--accf);flex:none}
+.ms-opt span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ms-opt em{font-style:normal;color:var(--mute);font-size:12px}
+.ms-opt.zero{opacity:.45}
+.toggle{display:flex;align-items:center;gap:10px;font-size:13px;margin-top:16px;cursor:pointer;padding:10px 12px;border-radius:10px;background:var(--panel)}
+.toggle input{width:18px;height:18px;accent-color:var(--accf)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-height:34px;padding:5px 13px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;font-weight:500}
+.chip:hover{border-color:var(--blue)}
+.chip.on{background:var(--blue);border-color:var(--blue);color:light-dark(#fff,#0c0f1c)}
+.seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px;flex-wrap:wrap}
+.seg .chip{border:0;border-radius:8px;background:transparent;min-height:32px}
+.seg .chip.on{background:var(--card);color:var(--blue);box-shadow:var(--shadow);font-weight:600}
+.active{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 14px;font-size:13px}
+.active .t{color:var(--mute);margin-right:2px}
+.fchip{display:inline-flex;align-items:center;gap:6px;background:var(--accS);color:var(--acc);border-radius:999px;padding:3px 4px 3px 11px;font-weight:550;border:0;min-height:30px;font-size:13px}
+.fchip i{font-style:normal;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--accf) 22%,transparent)}
+/* hero: scale + KPIs */
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+.readout{display:flex;align-items:flex-end;gap:6px 16px;flex-wrap:wrap;justify-content:space-between}
+.big{font-size:clamp(44px,6vw,64px);font-weight:700;line-height:.95;color:var(--acc);letter-spacing:-.03em}
+.big.small{font-size:28px;line-height:1.1}
+.rng{font-size:14px;color:var(--mute);margin-top:6px}
+.inputs{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.inputs label{font-size:12px;color:var(--mute);display:block;font-weight:600;margin-bottom:3px}
+.inputs input{width:118px;min-height:40px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:16px;font-weight:600}
+.scalebox{margin-top:16px;padding:0 10px}
+.divmarks{position:relative;height:0}
+.divmarks.on{height:26px}
+.divmarks span{position:absolute;bottom:2px;transform:translateX(-50%);font-size:11px;font-weight:700;white-space:nowrap;padding:1px 6px;border-radius:6px;color:#fff}
+.divmarks span::after{content:"";position:absolute;left:50%;top:100%;margin-left:-4px;border:4px solid transparent;border-top-color:inherit}
+.legend .val{color:var(--ink);font-weight:600}
+.legend span{white-space:nowrap}
+.hist{display:flex;align-items:flex-end;gap:1px;height:74px}
+.hist i{flex:1;background:var(--track);border-radius:2px 2px 0 0;min-height:1px;transition:background .12s}
+.hist i.in{background:var(--accf)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:calc(100% + 20px);margin:0 -10px;height:28px;background:transparent;--p:50%}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accf) var(--p),var(--track) var(--p))}
+input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--accf) var(--p),var(--track) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--card);border:3px solid var(--acc);margin-top:-8px;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--card);border:3px solid var(--acc)}
+.ticks{position:relative;height:18px;font-size:11px;color:var(--mute)}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.presets{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.presets .t{font-size:12px;color:var(--mute);font-weight:600;margin-right:4px}
+.opts{display:grid;gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.opts .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.opts .row>span{font-size:12px;font-weight:600;color:var(--mute);min-width:96px}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.kpi{border-radius:12px;padding:14px 16px;background:var(--panel);display:flex;flex-direction:column;gap:2px}
+.kpi.hi{background:var(--accS)}
+.kpi .n{font-size:12px;color:var(--mute);font-weight:600}
+.kpi .v{font-size:30px;font-weight:700;line-height:1.1;white-space:nowrap;letter-spacing:-.02em}
+.kpi.hi .v{color:var(--acc)}
+.kpi .s{font-size:12px;color:var(--mute)}
+.kpi .m{height:6px;border-radius:3px;background:var(--blue);margin-top:8px;overflow:hidden}
+.kpi .m i{display:block;height:100%;background:var(--accf);border-radius:3px}
+.kpi.warn .v{color:var(--warn)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+/* charts */
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.ct{font-size:14px;font-weight:600;margin-bottom:4px}
+.fig{position:relative;min-height:330px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;margin-bottom:8px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 6px 20px rgba(10,20,60,.16);white-space:nowrap;z-index:5}
+.tip b{display:block;margin-bottom:2px}
+svg text{fill:var(--mute);font-size:11px;font-family:inherit}
+.ctrls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--mute)}
+.ctrls select{min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:14px;color:var(--ink)}
+/* segment bars */
+.bars{display:grid;gap:4px}
+.brow{display:grid;grid-template-columns:minmax(100px,210px) minmax(0,1fr) minmax(180px,auto);gap:14px;align-items:center;font-size:13px;padding:7px 8px;border-radius:8px}
+.brow:hover{background:var(--panel)}
+@media(max-width:640px){.brow{grid-template-columns:minmax(0,1fr);gap:4px}.brow .bl{font-weight:600}.brow .bv{text-align:left}}
+.bl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.trk{background:var(--blue);border-radius:4px;height:14px;position:relative;overflow:hidden}
+.trk>i{position:absolute;inset:0 auto 0 0;background:var(--accf);border-radius:4px 0 0 4px}
+.key{display:inline-flex;align-items:center;gap:5px;margin-left:10px;white-space:nowrap}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px}
+.sub3{font-size:14px;margin:0 0 10px;color:var(--mute);font-weight:650}
+.bars2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.dv{background:var(--panel);border-radius:12px;padding:12px 14px}
+.dv h4{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.dv h4 span{font-size:12px;color:var(--mute);font-weight:500}
+.mrow{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:center;margin-top:6px;font-size:12px}
+.mrow .lab{color:var(--mute);font-weight:600}
+.mv{grid-column:2;display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mute);margin-top:2px}
+.mv b{color:var(--acc)}
+.bv{white-space:nowrap;color:var(--mute);font-size:12px;text-align:right}
+.bv b{color:var(--ink);font-weight:600}
+/* tables */
+.scroll{overflow-x:auto;border-radius:12px;border:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal;min-width:150px}
+tbody tr:last-child td{border-bottom:0}
+thead th{background:var(--blueS);color:var(--blue);font-weight:650;font-size:12px;position:sticky;top:0}
+thead th.sortable{cursor:pointer;user-select:none}
+thead th.sortable:hover{color:var(--acc)}
+thead th.pc{background:color-mix(in srgb,var(--accf) 16%,var(--card));color:var(--acc)}
+td.pc{background:color-mix(in srgb,var(--accf) 7%,transparent);font-weight:600}
+tbody tr:hover td{background:color-mix(in srgb,var(--blue) 5%,transparent)}
+tr.tot td{font-weight:700;background:var(--panel);border-top:2px solid var(--line)}
+.mx td{min-width:84px}
+.pergrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-top:10px;max-height:240px;overflow:auto}
+.pergrid label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;background:var(--panel);border-radius:8px;padding:4px 4px 4px 10px}
+.pergrid label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pergrid input{width:80px;min-height:32px;border:1px solid var(--line);border-radius:6px;padding:2px 8px;background:var(--card);font-size:14px}
+/* locks */
+.locks{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px;margin-top:14px}
+.lock{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel);border-top:4px solid var(--c)}
+.lock h3{font-size:15px;margin:0}
+.lock .f{font-size:12px;color:var(--mute);margin:2px 0 10px}
+.lock .x{float:right;border:0;background:none;color:#c0392b;font-size:12px;font-weight:600;min-height:28px}
+.lock .brow{padding:2px 0;grid-template-columns:44px minmax(0,1fr) 78px;gap:8px}
+.lock .trk{height:10px}
+.empty{color:var(--mute);font-size:14px;padding:18px;border:1px dashed var(--line);border-radius:12px;text-align:center}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:600;color:var(--blue);min-height:32px}
+.foot{font-size:12px;color:var(--mute);margin:24px 0 40px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:9px 16px;border-radius:10px;font-size:13px;z-index:60;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.finding{margin:14px 0 0;font-size:15px;line-height:1.45;padding:12px 14px;border-left:3px solid var(--accf);background:var(--panel);border-radius:0 10px 10px 0}
+.finding b{color:var(--acc)}
+td.thin{opacity:.45;background:none!important}
+.ms-grp{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:700;color:var(--blue);padding:8px 6px 3px;border-top:1px solid var(--line);margin-top:4px}
+.ms-grp:first-child{border-top:0;margin-top:0}
+.ms-grp button{font-size:11px;border:0;background:none;color:var(--acc);font-weight:600;min-height:24px}
+.ms-opt.sub{padding-left:14px}
+tr.cat td{background:var(--blueS);font-weight:700;cursor:pointer}
+tr.cat td:first-child::before{content:"▾ ";color:var(--blue)}
+tr.cat.fold td:first-child::before{content:"▸ "}
+tr.br td:first-child{padding-left:26px}
+td.ax{color:var(--mute);font-size:12px;text-align:left;white-space:normal}
+#matrix td:first-child{min-width:220px}
+#matrix tr.cat td:first-child,#matrix tr.br td:first-child{white-space:nowrap}
+#matrix tr.br.clk td:first-child{cursor:pointer}
+#matrix tr.br.clk td:first-child::before{content:"▾ ";color:var(--mute)}
+#matrix tr.br.clk.fold td:first-child::before{content:"▸ "}
+#matrix tr.a3 td:first-child{padding-left:46px;color:var(--mute)}
+#matrix tr.cat.nofold td:first-child::before{content:none}
+.tag{white-space:nowrap}
+#portfolio tr.cat td:first-child::before{content:none}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--panel);color:var(--mute);margin:1px 2px 1px 0}
+.tag.ok{background:var(--accS);color:var(--acc)}
+.railtog{display:none;width:100%;justify-content:space-between;align-items:center;border:0;background:none;padding:0;min-height:40px;font-weight:650;font-size:18px}
+.railtog span{flex:1;text-align:left}.railtog em{font-style:normal;font-size:13px;color:var(--acc);font-weight:600;margin-right:12px}
+@media(max-width:1060px){.railtog{display:flex}.rail-h{display:none}aside:not(.open) .rail-body{display:none}.railtog::after{content:"";width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);margin:0 6px 4px auto}aside.open .railtog::after{transform:rotate(-135deg);margin-bottom:-2px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){table{font-size:12px}.kpi .v{font-size:24px}.top p{display:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="10" fill="rgba(255,255,255,.12)"/><path d="M8 33 C14 18 20 13 34 10" fill="none" stroke="#d7a4f7" stroke-width="3" stroke-linecap="round"/><path d="M8 33 C16 30 24 26 34 22" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".85"/><line x1="17" y1="7" x2="17" y2="35" stroke="#fff" stroke-width="1.6" stroke-dasharray="2.5 2.5"/></svg>
+      <div>
+        <h1>COOP threshold explorer</h1>
+        <p>Division → Brand → Axe, by client and type of deduction: what share of COOP lines and dollars sits at or under each division's cutoff.</p>
+      </div>
+    </div>
+    <div id="fileBar" class="pill hidden"><span><b id="fileName"></b> <span id="fileInfo"></span></span><button id="btnNew">Load another file</button></div>
+  </div>
+</header>
+<nav class="secbar hidden" id="secbar" aria-label="Sections"><div class="wrap">
+  <a href="#overview">Threshold</a><a href="#coverage">Coverage</a><a href="#locked">Locked threshold</a><a href="#cross">Cross view</a><a href="#mapping">Brands</a>
+</div></nav>
+
+<main class="wrap">
+<div id="loadPanel" class="land">
+  <div class="card">
+    <h2>Load a COOP export to explore auto credit / write-off thresholds</h2>
+    <ol class="steps">
+      <li><span>1</span><div>Drop the SAP COOP export (sheet “SAPUI5 Export” or the first sheet). It is read in this browser only and never uploaded.</div></li>
+      <li><span>2</span><div>Every line is tagged with <b>Division</b> (Business Area) and its <b>Brand</b> and <b>Axe</b> (Item Text prefix), using the CCS worksheet brand/axe mapping. Reason codes read as <b>R07 · COOP - Commercial</b> and <b>R15 · EXR - Finance</b>.</div></li>
+      <li><span>3</span><div>Set one cutoff or one per division, filter any mix of brand, axe, client, type of deduction and period, and lock scenarios to compare.</div></li>
+    </ol>
+    <div id="drop" class="drop" tabindex="0" role="button" aria-label="Choose a COOP Excel export">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+      <b>Drop the COOP export here, or click to choose</b>
+      <span class="note">.xlsx, .xls or .csv · needs Amount and Business Area; uses Item Text, Customer, Customer Name, Reason Code and Journal Entry Date when present</span>
+    </div>
+    <input id="file" type="file" accept=".xlsx,.xls,.csv" hidden>
+    <div class="status" id="status"></div>
+    <button class="btn" id="btnSample">Try it with sample data</button>
+  </div>
+  <div class="prev" aria-hidden="true">
+    <div class="prev-h"><span>Preview</span><span class="ppill">Cutoff ≤ $500</span></div>
+    <div class="prev-grid">
+      <div class="pc2"><b>CPD</b><small>Consumer Products</small><div class="pv">62%<small> of lines · 11% of $</small></div><div class="pr"><span>Lines</span><div class="trk"><i style="width:62%"></i></div></div><div class="pr"><span>$</span><div class="trk"><i style="width:11%"></i></div></div></div>
+      <div class="pc2"><b>LDB</b><small>Dermatological Beauty</small><div class="pv">68%<small> of lines · 15% of $</small></div><div class="pr"><span>Lines</span><div class="trk"><i style="width:68%"></i></div></div><div class="pr"><span>$</span><div class="trk"><i style="width:15%"></i></div></div></div>
+      <div class="pc2"><b>LPD</b><small>L'Oréal Luxe</small><div class="pv">57%<small> of lines · 9% of $</small></div><div class="pr"><span>Lines</span><div class="trk"><i style="width:57%"></i></div></div><div class="pr"><span>$</span><div class="trk"><i style="width:9%"></i></div></div></div>
+      <div class="pc2"><b>PPD</b><small>Professional Products</small><div class="pv">71%<small> of lines · 18% of $</small></div><div class="pr"><span>Lines</span><div class="trk"><i style="width:71%"></i></div></div><div class="pr"><span>$</span><div class="trk"><i style="width:18%"></i></div></div></div>
+    </div>
+    <div class="prev-tree"><span class="tg">CPD</span><span class="arr">›</span><span class="tg">L'Oréal Paris</span><span class="arr">›</span><span class="tg">Hair</span><span class="tg alt">R07 · COOP - Commercial</span><span class="tg alt">R15 · EXR - Finance</span></div>
+    <div class="cap"><span class="key"><i style="background:var(--blue)"></i>Total</span><span class="key"><i style="background:var(--accf)"></i>At or under the cutoff</span> · Illustration only; your file fills in the real figures.</div>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <div id="sampleNote" class="notice hidden" style="margin-top:20px">Sample data: synthetic lines generated in the page to show how the tool works. Load your COOP export to see real figures.</div>
+  <div id="mapNote" class="notice hidden" style="margin-top:20px"></div>
+  <div class="layout">
+    <aside class="card" aria-label="Filters" id="rail">
+      <button class="railtog" id="railTog" aria-expanded="false"><span>Filters</span><em id="railCount"></em></button>
+      <div class="rail-h"><h2>Filters</h2><button class="btn sm" id="btnReset">Reset</button></div>
+      <div class="rail-body">
+      <p class="note">Empty = all. Lists only show values that still have lines under the other filters.</p>
+      <span class="lbl">Period (YYYY-MM)</span><div class="ms" data-f="period"></div>
+      <span class="lbl">Division</span><div class="ms" data-f="div"></div>
+      <span class="lbl">Brand (grouped by division)</span><div class="ms" data-f="brand"></div>
+      <span class="lbl">Axe</span><div class="ms" data-f="axe"></div>
+      <span class="lbl">Type of deduction</span><div class="ms" data-f="reason"></div>
+      <span class="lbl">Client</span><div class="ms" data-f="cust"></div>
+      <label class="toggle"><input type="checkbox" id="exNeg"> Exclude negative amounts (credits)</label>
+      <button class="btn sm" id="btnReset2" style="margin-top:12px;width:100%;justify-content:center">Reset filters</button>
+      </div>
+    </aside>
+
+    <div>
+      <div class="active hidden" id="activeChips"></div>
+      <section class="card" id="overview" style="margin-top:0">
+        <div class="hero">
+          <div>
+            <div class="readout">
+              <div><div class="big" id="bigThr">$500</div><div class="rng" id="ruleTxt">0 &lt; Amount ≤ $500</div></div>
+              <div class="inputs">
+                <div id="minWrap" class="hidden"><label for="thrMin">From ($)</label><input id="thrMin" type="number" min="0" step="1" value="0"></div>
+                <div><label for="thr" id="thrLbl">Threshold ($)</label><input id="thr" type="number" min="0" step="1" value="500"></div>
+              </div>
+            </div>
+            <div class="scalebox">
+              <div class="divmarks" id="divMarks"></div>
+              <div class="hist" id="hist" title="Number of lines by amount, $0 to $5,000"></div>
+              <input id="slider" type="range" min="0" max="1000" step="1" value="316" aria-label="Threshold slider">
+              <div class="ticks" id="ticks"></div>
+            </div>
+            <div class="presets"><span class="t">Presets</span>
+              <button class="btn sm" data-p="50">$50</button><button class="btn sm" data-p="100">$100</button><button class="btn sm" data-p="250">$250</button><button class="btn sm" data-p="400">$400</button><button class="btn sm" data-p="500">$500</button><button class="btn sm" data-p="1000">$1,000</button>
+            </div>
+            <div class="opts">
+              <div class="row"><span>Amount rule</span><div class="seg" role="group" aria-label="Amount rule"><button class="chip on" data-mode="under">Under ≤ amount</button><button class="chip" data-mode="between">Between two amounts</button></div></div>
+              <div class="row"><span>Scope</span><div class="seg" role="group" aria-label="Threshold scope"><button class="chip on" data-scope="single">One threshold for all</button><button class="chip" data-scope="per" id="perChip">Each division its own</button></div></div>
+              <div id="perWrap" class="hidden">
+                <p class="note">Set a cutoff for each division; blanks use the main threshold. Results add up across divisions.</p>
+                <div class="pergrid" id="perGrid"></div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="kpis" id="kpis"></div>
+            <p class="finding" id="finding"></p>
+            <div class="actions">
+              <button class="btn pri" id="btnLock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Lock this scenario</button>
+              <button class="btn" id="btnExport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Lines in band (.xlsx)</button>
+              <button class="btn" id="btnCopy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>Copy summary</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" id="coverage">
+        <div class="sec-h">
+          <div><h2>Coverage vs threshold</h2><p class="note">Purple = all lines, coloured = each division; dots mark your cutoffs. Hover to read any point.</p></div>
+          <div></div>
+        </div>
+        <div class="grid2">
+          <div><div class="ct">% of lines (count) at or under the cutoff</div><div class="legend" id="lgOverall"></div><div class="fig" id="figOverall"></div></div>
+          <div><div class="ct" id="groupCurveTitle">% of net value ($) at or under the cutoff</div><div class="legend" id="lgGroup"></div><div class="fig" id="figGroup"></div><p class="note" id="groupCurveNote"></p></div>
+        </div>
+      </section>
+
+      <section class="card" id="locked">
+        <div class="sec-h">
+          <div><h2>Locked threshold</h2><p class="note">At the current threshold, then any scenarios you lock to compare. <span class="key"><i style="background:var(--blue)"></i>Total</span> <span class="key"><i style="background:var(--accf)"></i>In band (at or under the threshold)</span></p></div>
+          <div class="actions" style="margin:0"><button class="btn pri sm" id="btnLock2">Lock this scenario</button><button class="btn sm" id="btnClearLocks">Clear all</button></div>
+        </div>
+        <h3 class="sub3">In band by division</h3>
+        <div class="bars2" id="bars"></div>
+        <h3 class="sub3" style="margin-top:22px">Locked scenarios</h3>
+        <div id="lockEmpty" class="empty">Nothing locked yet. Set a threshold and filters, then click “Lock this scenario”.</div>
+        <div class="scroll hidden" id="lockWrap"><table id="lockTable"></table></div>
+        <div class="locks" id="locks"></div>
+      </section>
+
+      <section class="card" id="cross">
+        <div class="sec-h">
+          <div><h2>Cross view: division › brand › axe</h2><p class="note">Each division broken down by its brands (and axes). Click a division or brand row to fold it. Shading follows the measure; hover a cell for counts.</p></div>
+          <div class="ctrls">
+            <label for="mxL">Rows</label><select id="mxL"><option value="1">Division</option><option value="2">Division › Brand</option><option value="3">Division › Brand › Axe</option></select>
+            <label for="mxC">Columns</label><select id="mxC"><option value="sum">Summary (threshold, lines, $)</option><option value="reason">Type of deduction</option><option value="axe">Axe</option><option value="period">Period</option><option value="cust">Client</option></select>
+            <span id="mxMWrap"><label for="mxM">Show</label> <select id="mxM">
+              <option value="pl">% lines in band</option><option value="pd">% $ in band</option><option value="ud">$ in band</option><option value="ul">Lines in band</option><option value="d">Net $ total</option>
+            </select></span>
+          </div>
+        </div>
+        <div class="scroll"><table class="mx" id="matrix"></table></div>
+        <p class="note" id="mxNote"></p>
+      </section>
+
+      <section class="card" id="mapping">
+        <div class="sec-h"><div><h2>Brands by division</h2><p class="note">L'Oréal's four divisions and their brands.</p></div></div>
+        <div class="scroll"><table id="portfolio"></table></div>
+        <details><summary>Unmapped Item Text prefixes</summary><p class="note">Prefixes (with division) not in the CCS brand/axe mapping, so their lines show as [UNIDENTIFIED]. Add them to <code>BRAND_AXE_MAPPING</code> to classify them.</p><div class="scroll" style="margin-top:8px"><table id="gaps"></table></div></details>
+        <details><summary>Mapping rules used</summary><div id="rules" style="margin-top:10px"></div></details>
+      </section>
+      <p class="foot">In band = positive amounts with From ≤ Amount ≤ threshold (matches the one-pager “Threshold 400” column; credits never count). Net $ total is the signed sum of all filtered lines, so % of $ = $ in band ÷ net total. Rows with a blank Business Area are skipped.</p>
+    </div>
+  </div>
+</div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+/* ---------- Mapping (kept in sync with ccs-worksheet-update/docs/js/config.js) ---------- */
+const DIV_MAPPING = {"02AA":"CPD","02AB":"PPD","02AC":"LPD","02AD":"LDB"};
+const BRAND_AXE_MAPPING = [
+["LOP0","L'Oreal Paris","*General*","CPD"],["LOP1","L'Oreal Paris","HAIR","CPD"],["LOP2","L'Oreal Paris","MAKE UP","CPD"],["LOP3","L'Oreal Paris","SKIN CARE","CPD"],
+["GAR0","Garnier","*General*","CPD"],["GAR1","Garnier","HAIR","CPD"],["GAR3","Garnier","SKIN CARE","CPD"],["MNY0","Maybelline","MAKE UP","CPD"],
+["ESS0","Essie","MAKE UP","CPD"],["NYX0","NYX Prof. Make-up","MAKE UP","CPD"],["CDA0","Carol's Daughter","*General*","CPD"],["THA0","Thayers","*General*","CPD"],
+["VIC0","Vichy","SKIN CARE","LDB"],["LRP0","La Roche Posay","SKIN CARE","LDB"],["SKC0","Skinceuticals","SKIN CARE","LDB"],["CER0","CeraVe","SKIN CARE","LDB"],["SKB0","Skinbetter Science","SKIN CARE","LDB"],
+["LAN0","Lancome","*General*","LPD"],["LAN2","Lancome","MAKE UP","LPD"],["LAN3","Lancome","SKIN CARE","LPD"],["LAN5","Lancome","FRAGRANCE","LPD"],
+["BIO0","Biotherm","*General*","LPD"],["RPL0","Ralph Lauren","FRAGRANCE","LPD"],["ARM0","Armani","*General*","LPD"],["ARM2","Armani","MAKE UP","LPD"],["ARM5","Armani","FRAGRANCE","LPD"],
+["VKR0","Viktor & Rolf","FRAGRANCE","LPD"],["SHU0","Shu Uemura","*General*","LPD"],["KIE0","Kiehl's","*General*","LPD"],["MMM0","Maison Margiela","FRAGRANCE","LPD"],
+["YSL0","Yves Saint Laurent","*General*","LPD"],["YSL2","Yves Saint Laurent","MAKE UP","LPD"],["YSL5","Yves Saint Laurent","FRAGRANCE","LPD"],["UDY0","Urban Decay","*General*","LPD"],
+["ITC0","IT Cosmetics","*General*","LPD"],["ITC2","IT Cosmetics","MAKE UP","LPD"],["ITC3","IT Cosmetics","SKIN CARE","LPD"],["VAL0","Valentino","FRAGRANCE","LPD"],
+["AZZ0","Azzaro","FRAGRANCE","LPD"],["MUG0","Mugler","FRAGRANCE","LPD"],["PRA0","Prada","FRAGRANCE","LPD"],["YTP0","Youth to the People","*General*","LPD"],["FRA5","Fragrances","FRAGRANCE","LPD"],
+["LOR0","L'Oreal Professionnel","HAIR","PPD"],["KER0","Kerastase","HAIR","PPD"],["MAT0","Matrix","HAIR","PPD"],["RKN0","Redken","HAIR","PPD"],["SHU0","Shu Uemura Pro","HAIR","PPD"],
+["PUL0","Pulp Riot","HAIR","PPD"],["PUR0","Pureology","HAIR","PPD"],["FRA0","Fragrances","FRAGRANCE","PPD"]];
+const REASON_LABEL = {R07:"R07 · COOP - Commercial", R15:"R15 · EXR - Finance"};
+const UNID = "[UNIDENTIFIED]";
+const DIV_NAME = {CPD:"Consumer Products", LDB:"Dermatological Beauty", LPD:"L'Oréal Luxe", PPD:"Professional Products"};
+const DIV_ORDER = ["CPD","LDB","LPD","PPD"];
+/* brand display names: a name used in two divisions (Fragrances) gets its division appended */
+const nameDivs = {}; for (const [,b,,d] of BRAND_AXE_MAPPING) (nameDivs[b]=nameDivs[b]||new Set()).add(d);
+const bname = (b,d) => nameDivs[b] && nameDivs[b].size>1 ? b+" ("+d+")" : b;
+const BA_LOOKUP = new Map(BRAND_AXE_MAPPING.map(([a,b,x,d]) => [a+"|"+d, {brand:bname(b,d), axe:x}]));
+const BRAND_DIV = new Map(); for (const [,b,,d] of BRAND_AXE_MAPPING) BRAND_DIV.set(bname(b,d), d);
+const BRAND_AXES = new Map(); for (const [,b,x,d] of BRAND_AXE_MAPPING){ const k=bname(b,d); (BRAND_AXES.get(k)||BRAND_AXES.set(k,new Set()).get(k)).add(x); }
+/* L'Oréal portfolio by division (loreal.com division pages, L'Oréal annual reports): [brand, name in CCS mapping or null] */
+const PORTFOLIO = {
+  CPD:[["L'Oréal Paris","L'Oreal Paris"],["Garnier","Garnier"],["Maybelline New York","Maybelline"],["NYX Professional Makeup","NYX Prof. Make-up"],["essie","Essie"],["Thayers","Thayers"],["Carol's Daughter","Carol's Daughter"],["Mixa",null],["3CE",null],["Dr.G",null],["Dark & Lovely",null]],
+  LDB:[["La Roche-Posay","La Roche Posay"],["Vichy","Vichy"],["CeraVe","CeraVe"],["SkinCeuticals","Skinceuticals"],["Skinbetter Science","Skinbetter Science"]],
+  LPD:[["Lancôme","Lancome"],["Yves Saint Laurent Beauty","Yves Saint Laurent"],["Armani Beauty","Armani"],["Kiehl's","Kiehl's"],["Biotherm","Biotherm"],["Valentino","Valentino"],["Prada","Prada"],["Mugler","Mugler"],["Azzaro","Azzaro"],["Maison Margiela","Maison Margiela"],["Viktor&Rolf","Viktor & Rolf"],["Ralph Lauren","Ralph Lauren"],["Urban Decay","Urban Decay"],["IT Cosmetics","IT Cosmetics"],["Shu Uemura","Shu Uemura"],["Youth To The People","Youth to the People"],["Fragrances (general)","Fragrances (LPD)"],["Helena Rubinstein",null],["Miu Miu",null],["Diesel",null],["Cacharel",null],["Aēsop",null],["Takami",null],["Carita",null],["Jacquemus",null]],
+  PPD:[["L'Oréal Professionnel","L'Oreal Professionnel"],["Kérastase","Kerastase"],["Redken","Redken"],["Matrix","Matrix"],["Pureology","Pureology"],["Shu Uemura Art of Hair","Shu Uemura Pro"],["Pulp Riot","Pulp Riot"],["Fragrances (general)","Fragrances (PPD)"],["Biolage",null],["Mizani",null]]};
+const DIMS = {
+  div:{label:"Division", order:DIV_ORDER},
+  brand:{label:"Brand"},
+  axe:{label:"Axe", order:["HAIR","MAKE UP","SKIN CARE","FRAGRANCE","*General*"]},
+  reason:{label:"Type of deduction", order:[REASON_LABEL.R07, REASON_LABEL.R15]},
+  cust:{label:"Client"},
+  period:{label:"Period"}};
+const FACETS = ["period","div","brand","axe","reason","cust"];
+const DIV_COLOR = {CPD:"#2649B2", LDB:"#1E8B7B", LPD:"#C98A2C", PPD:"#C0392B", [UNID]:"#7A7F91"};
+const COLORS = ["#2649B2","#B55CE6","#C98A2C","#1E8B7B","#C0392B","#5B8DEF","#8B5A2B","#7A7F91"];
+
+/* ---------- State ---------- */
+const S = {rows:[], headers:[], data:[], name:"", sample:false, mode:"under", thr:500, min:0, scope:"single",
+  groupBy:"div", per:{}, exNeg:false, f:Object.fromEntries(FACETS.map(k=>[k,new Set()])),
+  xMax:1000, mxL:"2", mxC:"reason", collapsed:new Set(), bcollapsed:new Set(), mxM:"pl", sort:{k:"d",dir:-1}, barsAll:false, locks:[], filtered:[], curve:null};
+try { const saved = JSON.parse(localStorage.getItem("coopThrPrefs-v2")||"{}");
+  for (const k of ["mode","thr","min","mxL","mxC","mxM","exNeg"]) if (saved[k] !== undefined) S[k] = saved[k]; } catch(e) {}
+if (!["sum","reason","axe","period","cust"].includes(S.mxC)) S.mxC="reason"; if (!["1","2","3"].includes(String(S.mxL))) S.mxL="2";
+function savePrefs(){ try{ localStorage.setItem("coopThrPrefs-v2", JSON.stringify({mode:S.mode,thr:S.thr,min:S.min,mxL:S.mxL,mxC:S.mxC,mxM:S.mxM,exNeg:S.exNeg})); }catch(e){} }
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmtInt = n => { const v=Math.round(Number(n)||0); return Math.abs(v)>=1000 ? Math.round(v/1000).toLocaleString("en-US")+"K" : v.toLocaleString("en-US"); };
+const fmtExact = n => Math.round(n).toLocaleString("en-US");
+function money(v){ const m=Math.round((Number(v)||0)/1e6); return (m<0?"-$":"$")+Math.abs(m).toLocaleString("en-US")+"M"; }
+const moneyFull = v => (v<0?"-$":"$")+Math.round(Math.abs(v)).toLocaleString("en-US");
+function pctN(a,b){ return b>0 ? a/b*100 : null; }
+function pctS(a,b){ const p=pctN(a,b); if (p==null) return "—"; return (p<10 && p>0 ? p.toFixed(1) : Math.round(p))+"%"; }
+function toast(m){ const t=$("toast"); t.textContent=m; t.classList.add("show"); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove("show"),2200); }
+function localDate(){ const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+
+/* ---------- Parsing ---------- */
+function toNum(v){ if (v==null||v==="") return null; if (typeof v==="number") return Number.isFinite(v)?v:null;
+  let s=String(v).trim(), neg=/^\(.*\)$/.test(s)||/-$/.test(s);
+  s=s.replace(/CAD|USD/gi,"").replace(/[$€£\s ,()]/g,"").replace(/-$/,"");
+  if (neg && !s.startsWith("-")) s="-"+s; const n=Number(s); return Number.isFinite(n)?n:null; }
+function norm(h){ return String(h??"").trim().toLowerCase(); }
+function findCol(H, exact, contains, avoid){ const h=H.map(norm);
+  for (const c of exact){ const i=h.indexOf(c.toLowerCase()); if (i>=0) return i; }
+  for (const c of contains||[]){ const i=h.findIndex(x=>x.includes(c) && !(avoid||[]).some(a=>x.includes(a))); if (i>=0) return i; }
+  return -1; }
+function period(v){
+  if (v instanceof Date && !isNaN(v)) return v.getFullYear()+"-"+String(v.getMonth()+1).padStart(2,"0");
+  if (typeof v==="number" && v>20000){ const p=XLSX.SSF.parse_date_code(v); if (p) return p.y+"-"+String(p.m).padStart(2,"0"); }
+  if (typeof v==="string"){ let m=v.match(/(20\d\d)[-/.](\d{1,2})/); if (m) return m[1]+"-"+m[2].padStart(2,"0");
+    m=v.match(/(\d{1,2})[/.](\d{1,2})[/.](20\d\d)/); if (m){ const a=+m[1], b=+m[2]; const mo = v.includes(".") ? b : (a>12 ? b : a); return m[3]+"-"+String(mo).padStart(2,"0"); } }
+  return "(no date)"; }
+const LEGAL=/^(inc|incorporated|ltd|ltée|ltee|limited|limitée|limitee|corp|corporation|co|company|llc|ulc|lp|llp|plc|sa|s\.a|gmbh|enr|cie)$/i;
+function shortName(n){ const w=String(n).replace(/\(.*?\)/g," ").replace(/[,;]/g," ").split(/\s+/).map(x=>x.replace(/\.+$/,"")).filter(x=>x&&!LEGAL.test(x)&&!/^[-&\/]$/.test(x));
+  return w.slice(0,3).join(" ") || String(n).trim(); }
+function custKey(v){ return String(v??"").trim().replace(/\.0+$/,"").replace(/^0+(?=\d)/,""); }
+
+function enrich(o){
+  const ba = String(o.ba??"").trim();
+  const div = DIV_MAPPING[ba] || (["CPD","LDB","LPD","PPD"].includes(ba.toUpperCase()) ? ba.toUpperCase() : UNID);
+  const acro = String(o.text??"").trim().slice(0,4).toUpperCase();
+  const m = BA_LOOKUP.get(acro+"|"+div) || {brand:UNID, axe:"*General*"};
+  const id = custKey(o.custId);
+  const nm = String(o.custName??"").trim();
+  const cust = nm ? shortName(nm) : (id || "(unknown)");
+  const rc = String(o.reason??"").trim().toUpperCase();
+  return {amount:o.amount, div, brand:m.brand, axe:m.axe, acro, cust, custId:id,
+    reason: REASON_LABEL[rc] || rc || "(blank)", period:o.period, i:o.i};
+}
+
+function parseWorkbook(wb){
+  const sn = wb.SheetNames.includes("SAPUI5 Export") ? "SAPUI5 Export" : wb.SheetNames[0];
+  const data = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, defval:null, raw:true});
+  if (!data.length) throw new Error("The sheet is empty.");
+  let hr = 0; // header row: first row within 10 that mentions amount
+  for (let r=0;r<Math.min(10,data.length);r++) if ((data[r]||[]).some(c=>/amount|subi/i.test(String(c??"")))) { hr=r; break; }
+  const H = data[hr].map(h=>String(h??"").trim());
+  const c = {
+    amount: findCol(H,["Amount (CoCode Crcy)","SUBI $","SUBI$","Amount"],["amount"]),
+    ba: findCol(H,["Business Area","Div","Division"],["business area"]),
+    text: findCol(H,["Item Text","Text"],["item text"]),
+    custId: findCol(H,["Customer","Customer ID","Customer Number","Sold-To Party"],["customer"],["name"]),
+    custName: findCol(H,["Customer Name","Name"],["customer name"]),
+    reason: findCol(H,["Reason Code","RC"],["reason"]),
+    date: findCol(H,["Journal Entry Date","Posting Date","Document Date","Baseline Date"],["entry date","posting date"])};
+  if (c.amount<0) throw new Error("Could not find an Amount column (Amount (CoCode Crcy), SUBI $ or Amount).");
+  if (c.ba<0) throw new Error("Could not find the Business Area column, which gives the division.");
+  const rows=[]; let skipped=0;
+  for (let r=hr+1;r<data.length;r++){ const row=data[r]; if (!row) continue;
+    const amount = toNum(row[c.amount]); if (amount==null) continue;
+    const ba = row[c.ba]; if (String(ba??"").trim()===""){ skipped++; continue; }
+    rows.push(enrich({amount, ba, text:c.text>=0?row[c.text]:"", custId:c.custId>=0?row[c.custId]:"",
+      custName:c.custName>=0?row[c.custName]:"", reason:c.reason>=0?row[c.reason]:"",
+      period:c.date>=0?period(row[c.date]):"(no date)", i:r})); }
+  if (!rows.length) throw new Error("No rows with a numeric Amount were found.");
+  return {rows, headers:H, data, sheet:sn, skipped, cols:c};
+}
+
+/* ---------- Sample data (synthetic) ---------- */
+function sampleData(){
+  let seed=20261203; const rnd=()=>{ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
+  const pick=a=>a[Math.floor(rnd()*a.length)];
+  const gauss=()=>Math.sqrt(-2*Math.log(rnd()||1e-9))*Math.cos(2*Math.PI*rnd());
+  const byDiv={}; for (const [a,,,d] of BRAND_AXE_MAPPING) (byDiv[d]=byDiv[d]||[]).push(a);
+  const baOf={CPD:"02AA",PPD:"02AB",LPD:"02AC",LDB:"02AD"};
+  const clients=Array.from({length:45},(_,i)=>String(10118001+i*13));
+  const H=["Business Area","Customer","Customer Name","Item Text","Reason Code","Amount (CoCode Crcy)","Journal Entry Date","Assignment"];
+  const data=[H]; const now=new Date();
+  for (let i=0;i<7000;i++){
+    const div=pick(["CPD","CPD","CPD","CPD","LDB","LDB","LPD","LPD","PPD"]);
+    let acro = rnd()<0.05 ? pick(["MISC","PROM","CR12","ADJ "]) : pick(byDiv[div]);
+    const id = clients[Math.floor(rnd()**1.8*clients.length)];
+    const name = "Sample client "+id.slice(-3);
+    let amt = Math.exp(5.6+1.5*gauss()); if (div==="CPD") amt*=1.4; if (rnd()<0.06) amt=-amt*0.5;
+    const d=new Date(now.getFullYear(), now.getMonth()-Math.floor(rnd()*18), 1+Math.floor(rnd()*27));
+    data.push([baOf[div], id, name, acro+" COOP "+pick(["FLYER","DISPLAY","EVENT","ONLINE","SAMPLING"]), pick(["R07","R07","R07","R15"]), Math.round(amt*100)/100, d, "A"+(100000+i)]);
+  }
+  const ws=XLSX.utils.aoa_to_sheet(data); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"SAPUI5 Export");
+  return parseWorkbook(XLSX.read(XLSX.write(wb,{type:"array",bookType:"xlsx"}),{type:"array",cellDates:true}));
+}
+
+/* ---------- Loading ---------- */
+function setStatus(m,err){ const s=$("status"); s.textContent=m; s.classList.toggle("err",!!err); }
+async function loadFile(file){
+  setStatus("Reading "+file.name+" ("+fmtExact(file.size/1024)+" KB)…");
+  try{ const buf=await file.arrayBuffer();
+    if (typeof XLSX==="undefined") throw new Error("The Excel reader did not load. Check the network and reload the page.");
+    const wb=XLSX.read(buf,{type:"array",cellDates:true});
+    start(parseWorkbook(wb), file.name, false);
+  }catch(e){ setStatus(e.message||String(e), true); }
+}
+function start(res, name, sample){
+  Object.assign(S,{rows:res.rows, headers:res.headers, data:res.data, name, sample, locks:[], per:{}});
+  for (const k of FACETS) S.f[k].clear();
+  $("loadPanel").classList.add("hidden"); $("app").classList.remove("hidden"); $("fileBar").classList.remove("hidden"); $("secbar").classList.remove("hidden");
+  $("fileName").textContent = name; $("fileInfo").textContent = "· "+fmtInt(res.rows.length)+" lines"+(res.skipped?" · "+fmtInt(res.skipped)+" skipped (blank Business Area)":"");
+  $("sampleNote").classList.toggle("hidden",!sample);
+  const unid=res.rows.filter(r=>r.brand===UNID).length, noText=res.cols.text<0, noCust=res.cols.custId<0;
+  const msgs=[]; if (noText) msgs.push("No Item Text column was found, so every line is Brand [UNIDENTIFIED]."); else if (unid/res.rows.length>0.2) msgs.push(pctS(unid,res.rows.length)+" of lines have no brand match; see “Unmapped Item Text prefixes” under Brands by division.");
+  if (noCust) msgs.push("No Customer column was found, so the Client filter only shows “(unknown)”.");
+  $("mapNote").textContent=msgs.join(" "); $("mapNote").classList.toggle("hidden",!msgs.length);
+  buildFacets(); syncControls(); refreshAll(); renderRules();
+}
+
+/* ---------- Filters ---------- */
+function buildFacets(){
+  document.querySelectorAll(".ms").forEach(el=>{ const f=el.dataset.f;
+    el.innerHTML=`<button class="ms-btn" aria-expanded="false" type="button"></button><div class="ms-pop" hidden><input type="search" placeholder="Search ${esc(DIMS[f].label.toLowerCase())}…" aria-label="Search"><div class="ms-act">${f==="period"?'<button type="button" data-a="recent">Last 12 months</button>':""}<button type="button" data-a="all">Select shown</button><button type="button" data-a="none">Clear</button></div><div class="ms-list" role="listbox"></div></div>`; });
+}
+function passes(r, skip){ if (S.exNeg && r.amount<0) return false;
+  for (const k of FACETS){ if (k===skip) continue; const s=S.f[k]; if (s.size && !s.has(r[k])) return false; } return true; }
+function orderKeys(dim, keys, weight){ const o=DIMS[dim].order;
+  if (dim==="period") return keys.sort().reverse();
+  return keys.sort((a,b)=>{ const ia=o?o.indexOf(a):-1, ib=o?o.indexOf(b):-1;
+    if (ia>=0||ib>=0) return (ia<0?999:ia)-(ib<0?999:ib);
+    if (a===UNID) return 1; if (b===UNID) return -1; return (weight?weight(b)-weight(a):0)||String(a).localeCompare(String(b)); }); }
+function renderFacets(){
+  for (const f of FACETS){ const el=document.querySelector(`.ms[data-f="${f}"]`); const cnt=new Map();
+    for (const r of S.rows) if (passes(r,f)) cnt.set(r[f],(cnt.get(r[f])||0)+1);
+    for (const v of S.f[f]) if (!cnt.has(v)) cnt.set(v,0);
+    const q=norm(el.querySelector("input[type=search]").value);
+    const opt=(k,sub)=>`<label class="ms-opt${cnt.get(k)?"":" zero"}${sub?" sub":""}"${q&&!norm(k).includes(q)?" hidden":""}><input type="checkbox" value="${esc(k)}"${S.f[f].has(k)?" checked":""}><span title="${esc(k)}">${esc(k)}</span><em>${fmtInt(cnt.get(k))}</em></label>`;
+    let keys;
+    if (f==="brand"){ /* every mapped brand, under its division (respecting the division filter) */
+      for (const [b,d] of BRAND_DIV) if ((!S.f.div.size||S.f.div.has(d)) && !cnt.has(b)) cnt.set(b,0);
+      keys=[...cnt.keys()]; let html="";
+      for (const d of [...DIV_ORDER, null]){ const ks=keys.filter(k=>(BRAND_DIV.get(k)||null)===d).sort((a,b)=>(cnt.get(b)-cnt.get(a))||a.localeCompare(b)); if (!ks.length) continue;
+        html+=`<div class="ms-grp"><span>${d?esc(d+" · "+DIV_NAME[d]):"Not in mapping"}</span>${d?`<button type="button" data-grp="${d}">Select all</button>`:""}</div>`+ks.map(k=>opt(k,true)).join(""); }
+      el.querySelector(".ms-list").innerHTML=html;
+    } else {
+      keys=orderKeys(f,[...cnt.keys()],k=>cnt.get(k));
+      el.querySelector(".ms-list").innerHTML=keys.map(k=>opt(k)).join("");
+    }
+    const sel=[...S.f[f]], b=el.querySelector(".ms-btn");
+    b.textContent = !sel.length ? "All ("+keys.length+")" : f==="period" && sel.length>2 ? sel.sort()[0]+" – "+sel.sort()[sel.length-1]+" ("+sel.length+" mo)" : sel.length<=2 ? sel.join(", ") : sel.slice(0,2).join(", ")+" +"+(sel.length-2);
+    b.classList.toggle("on",sel.length>0); }
+  const nAct=FACETS.filter(f=>S.f[f].size).length+(S.exNeg?1:0); $("railCount").textContent=nAct?nAct+" active":"All lines";
+  const chips=[]; for (const f of FACETS) for (const v of S.f[f]) chips.push(`<button class="fchip" data-rmf="${f}" data-v="${esc(v)}" title="Remove filter">${esc(DIMS[f].label)}: ${esc(v.length>28?v.slice(0,27)+"…":v)}<i aria-hidden="true">×</i></button>`);
+  if (S.exNeg) chips.push(`<button class="fchip" data-rmf="exNeg" title="Remove filter">No negatives<i aria-hidden="true">×</i></button>`);
+  $("activeChips").innerHTML = chips.length ? '<span class="t">Filtered by</span>'+chips.join("")+(chips.length>1?'<button class="btn sm" data-rmf="all">Clear all</button>':"") : '<span class="t">Showing all '+fmtInt(S.rows.length)+' lines · use the filters to slice by brand, axe, division or client</span>';
+}
+
+/* ---------- Threshold rule & stats ---------- */
+function bandMin(){ return S.mode==="between" ? Math.max(0,+S.min||0) : 0; }
+function ruleMax(r){ if (S.scope==="per"){ const v=S.per[S.groupBy+"|"+r[S.groupBy]]; if (v!=null && v!=="" && isFinite(v)) return +v; } return S.thr; }
+function inBand(r){ return r.amount>0 && r.amount>=bandMin() && r.amount<=ruleMax(r); }
+function blank(){ return {n:0,d:0,un:0,ud:0}; }
+function add(b,r){ b.n++; b.d+=r.amount; if (inBand(r)){ b.un++; b.ud+=r.amount; } }
+function groupStats(rows, dim){ const tot=blank(), m=new Map();
+  for (const r of rows){ add(tot,r); if (dim){ const k=r[dim]; if (!m.has(k)) m.set(k,blank()); add(m.get(k),r); } }
+  return {tot, groups:m}; }
+function ruleLabel(){ const lo=bandMin();
+  if (S.scope==="per"){ const present=new Set(S.filtered.map(r=>r.div)); const lo2=bandMin()>0?moneyFull(bandMin())+"–":"≤ ";
+    return DIV_ORDER.filter(d=>present.has(d)).map(d=>d+" "+lo2+moneyFull(S.per["div|"+d]??S.thr)).join(" · ")||"Per division"; }
+  return lo>0 ? moneyFull(lo)+" – "+moneyFull(S.thr) : "≤ "+moneyFull(S.thr); }
+function filterLabel(){ const parts=[]; for (const k of FACETS){ const s=[...S.f[k]]; if (!s.length) continue;
+  parts.push(DIMS[k].label+": "+(s.length<=2?s.join(", "):s.slice(0,2).join(", ")+" +"+(s.length-2))); }
+  if (S.exNeg) parts.push("no negatives"); return parts.join(" · ")||"All lines"; }
+
+/* ---------- Coverage curve ---------- */
+function prefixer(amts){ amts.sort((a,b)=>a-b); const ps=new Float64Array(amts.length+1); for (let i=0;i<amts.length;i++) ps[i+1]=ps[i]+amts[i]; return {a:amts,ps}; }
+function ub(a,x){ let lo=0,hi=a.length; while(lo<hi){ const m=(lo+hi)>>1; if (a[m]<=x) lo=m+1; else hi=m; } return lo; }
+function lb(a,x){ let lo=0,hi=a.length; while(lo<hi){ const m=(lo+hi)>>1; if (a[m]<x) lo=m+1; else hi=m; } return lo; }
+function sweep(p, n, net, t, lo){ if (t<lo) return [0,0]; const i=lb(p.a,lo), j=ub(p.a,t); return [ (j-i)/n*100, net>0 ? (p.ps[j]-p.ps[i])/net*100 : 0 ]; }
+function computeCurve(){
+  const rows=S.filtered, lo=bandMin();
+  let amax=1; for (const r of rows) if (r.amount>amax) amax=r.amount;
+  const xMax=Math.max(1000, 10**Math.ceil(Math.log10(amax*1.0001))); S.xMax=xMax;
+  const steps=220, L=Math.log10(xMax), xs=[]; for (let i=0;i<=steps;i++) xs.push(10**(L*i/steps));
+  const net=rows.reduce((a,r)=>a+r.amount,0), all=prefixer(rows.filter(r=>r.amount>0).map(r=>r.amount));
+  const ov=xs.map(x=>sweep(all,rows.length||1,net,x,lo));
+  const g=new Map(); for (const r of rows){ if (!g.has(r.div)) g.set(r.div,{n:0,net:0,a:[]}); const o=g.get(r.div); o.n++; o.net+=r.amount; if (r.amount>0) o.a.push(r.amount); }
+  const groups=orderKeys("div",[...g.keys()]).map(k=>{ const o=g.get(k), p=prefixer(o.a), pts=xs.map(x=>sweep(p,o.n,o.net,x,lo)); return {name:k,color:DIV_COLOR[k]||"#7A7F91",lines:pts.map(q=>q[0]),dollars:pts.map(q=>q[1])}; });
+  S.curve={xs,all:{lines:ov.map(q=>q[0]),dollars:ov.map(q=>q[1])},groups};
+}
+function lineChart(el, cfg){ el._cfg=cfg; if (!el._ro){ el._ro=new ResizeObserver(()=>drawChart(el)); el._ro.observe(el); } drawChart(el); }
+function niceStep(max,W){ const want=W<520?4:7; for (const s of [25,50,100,200,250,500,1000,2000,2500,5000]) if (max/s<=want) return s; return 10000; }
+function drawChart(el){
+  const c=el._cfg; if (!c) return; const W=el.clientWidth, H=el.clientHeight; if (!W||!H) return;
+  const P={l:40,r:14,t:18,b:28}, iw=W-P.l-P.r, ih=H-P.t-P.b;
+  const LM=Math.log10(c.xMax), X=x=>P.l+Math.log10(Math.max(1,x))/LM*iw;
+  const ymax=100;
+  const Y=y=>P.t+(1-Math.min(ymax,Math.max(0,y))/ymax)*ih;
+  let g=""; for (let y=0;y<=ymax;y+=25) g+=`<line x1="${P.l}" x2="${W-P.r}" y1="${Y(y)}" y2="${Y(y)}" style="stroke:var(--line)"/><text x="${P.l-6}" y="${Y(y)+4}" text-anchor="end">${y}%</text>`;
+  const tk=v=>v>=1e6?"$"+v/1e6+"M":v>=1e3?"$"+v/1e3+"K":"$"+v, every=(W<380&&LM>4)?2:1;
+  for (let e=0;e<=LM;e++){ const x=10**e; g+=`<line x1="${X(x)}" x2="${X(x)}" y1="${P.t}" y2="${P.t+ih}" style="stroke:var(--line)" stroke-dasharray="2 4"/>`; if (e%every===0) g+=`<text x="${X(x)}" y="${H-8}" text-anchor="${e===0?"start":e>=LM?"end":"middle"}">${tk(x)}</text>`; }
+  for (const L of c.locks||[]) if (L.x<=c.xMax) g+=`<line x1="${X(L.x)}" x2="${X(L.x)}" y1="${P.t}" y2="${P.t+ih}" stroke="${L.color}" stroke-dasharray="2 4" stroke-width="1.5"/>`;
+  for (const s of c.series){ const d=c.xs.map((x,i)=>(i?"L":"M")+X(x).toFixed(1)+" "+Y(s.pts[i]).toFixed(1)).join("");
+    g+=`<path d="${d}" fill="none" style="stroke:${s.color}" stroke-width="${s.w||2}"${s.dash?` stroke-dasharray="${s.dash}"`:""} stroke-linejoin="round"/>`; }
+  for (const m of c.vmarks||[]) if (m.x<=c.xMax) g+=`<line x1="${X(m.x)}" x2="${X(m.x)}" y1="${Y(m.y)}" y2="${P.t+ih}" style="stroke:${m.color}" stroke-dasharray="3 3" stroke-width="1.5"/>`;
+  if (c.hline){ g+=`<line x1="${P.l}" x2="${W-P.r}" y1="${Y(c.hline.y)}" y2="${Y(c.hline.y)}" style="stroke:var(--acc)" stroke-dasharray="6 4" stroke-width="1.5"/><text x="${W-P.r}" y="${Y(c.hline.y)-6}" text-anchor="end" style="fill:var(--acc);font-weight:700">${esc(c.hline.label)}</text>`; }
+  if (c.marker!=null && c.marker<=c.xMax){ g+=`<line x1="${X(c.marker)}" x2="${X(c.marker)}" y1="${P.t-6}" y2="${P.t+ih}" style="stroke:var(--ink)" stroke-dasharray="5 4" stroke-width="1.5"/><text x="${X(c.marker)}" y="${P.t-8}" text-anchor="${X(c.marker)>W-50?"end":"middle"}" style="fill:var(--ink);font-weight:600">${esc(c.markerLabel)}</text>`; }
+  for (const d of c.dots||[]) if (d.x<=c.xMax) g+=`<circle cx="${X(d.x)}" cy="${Y(d.y)}" r="${d.r||5}" style="fill:var(--card);stroke:${d.color}" stroke-width="3"/>`;
+  g+=`<line class="hv" x1="0" x2="0" y1="${P.t}" y2="${P.t+ih}" style="stroke:var(--mute)" visibility="hidden"/><rect class="ov" x="${P.l}" y="${P.t}" width="${iw}" height="${ih}" fill="transparent"/>`;
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.aria)}">${g}</svg><div class="tip" hidden></div>`;
+  const ov=el.querySelector(".ov"), hv=el.querySelector(".hv"), tip=el.querySelector(".tip");
+  ov.addEventListener("pointermove",e=>{ const bx=el.getBoundingClientRect(); const px=e.clientX-bx.left;
+    const i=Math.max(0,Math.min(c.xs.length-1,Math.round((px-P.l)/iw*(c.xs.length-1)))); const x=c.xs[i];
+    void x;
+    hv.setAttribute("x1",X(x)); hv.setAttribute("x2",X(x)); hv.setAttribute("visibility","visible");
+    tip.hidden=false; tip.innerHTML=`<b>≤ ${moneyFull(c.xs[i])}</b>`+c.series.slice(0,9).map(s=>`<div><span style="color:${s.color}">●</span> ${esc(s.name)}: ${s.pts[i].toFixed(1)}%</div>`).join("");
+    const tw=tip.offsetWidth; tip.style.left=Math.min(Math.max(0,px+12), W-tw)+"px"; tip.style.top="8px"; });
+  ov.addEventListener("pointerleave",()=>{ hv.setAttribute("visibility","hidden"); tip.hidden=true; });
+}
+function renderCurves(){
+  const c=S.curve, st=S.stats; if (!c||!st) return; const per=S.scope==="per", lo=bandMin();
+  const locks=S.locks.filter(l=>l.scope==="single").map(l=>({x:l.thr,color:l.color}));
+  const cutOf=d=>per?(S.per["div|"+d]??S.thr):S.thr;
+  const t=st.tot, allL=pctN(t.un,t.n)||0, allD=pctN(t.ud,t.d)||0;
+  const pctFmt=v=>(v<10&&v>0?v.toFixed(1):Math.round(v))+"%";
+  for (const [fig,lg,key,tot,label] of [["figOverall","lgOverall","lines",allL,"lines"],["figGroup","lgGroup","dollars",allD,"net $"]]){
+    const series=[{name:"All divisions",color:"var(--accf)",pts:c.all[key],w:3.5},...c.groups.map(gp=>({name:gp.name,color:gp.color,pts:gp[key],w:1.8}))];
+    const dots=[], vmarks=[];
+    for (const gp of c.groups){ const b=st.groups.get(gp.name); if (!b) continue; const y=key==="lines"?(pctN(b.un,b.n)||0):Math.max(0,Math.min(100,pctN(b.ud,b.d)||0)); const x=cutOf(gp.name);
+      dots.push({x,y,color:gp.color}); if (per) vmarks.push({x,y,color:gp.color}); }
+    if (!per) dots.push({x:S.thr,y:tot,color:"var(--acc)",r:6});
+    const cfg={xs:c.xs,xMax:S.xMax,series,dots,vmarks,locks,marker:per?null:S.thr,markerLabel:(lo>0?moneyFull(lo)+"–":"≤ ")+moneyFull(S.thr),
+      hline:per?{y:Math.max(0,Math.min(100,tot)),label:"All divisions combined: "+pctFmt(tot)}:null,aria:"% of "+label+" covered by cutoff"};
+    lineChart($(fig),cfg);
+    $(lg).innerHTML=`<span><i style="background:var(--accf);height:5px"></i>All <span class="val">${pctFmt(tot)}</span></span>`+c.groups.map(gp=>{ const b=st.groups.get(gp.name); const v=b?(key==="lines"?pctN(b.un,b.n):pctN(b.ud,b.d)):null;
+      return `<span><i style="background:${gp.color}"></i>${esc(gp.name)} ${per?"≤ "+moneyFull(cutOf(gp.name))+" ":""}<span class="val">${v==null?"—":pctFmt(v)}</span></span>`; }).join("");
+  }
+  const neg=S.filtered.some(r=>r.amount<=0);
+  $("groupCurveNote").textContent = (per ? "Each division is read at its own cutoff (dots); the dashed purple line is the combined result. " : "")
+    + (neg ? "Credits (negative lines) never count as in band, so the lines curve ends at the share of positive lines, and the $ curve flattens at the 100% line because it is measured against net $ (after credits). Tick “Exclude negative amounts” to see both reach exactly 100%." : "");
+}
+
+/* ---------- Rendering ---------- */
+function renderKpis(st){ const t=st.tot; const unid=S.filtered.filter(r=>r.brand===UNID);
+  const ubn=unid.filter(inBand).length, pl=pctN(t.un,t.n)||0, pd=Math.max(0,Math.min(100,pctN(t.ud,t.d)||0));
+  $("kpis").innerHTML=`
+  <div class="kpi hi"><div class="n">Lines in band</div><div class="v">${pctS(t.un,t.n)}</div><div class="s">${fmtInt(t.un)} of ${fmtInt(t.n)} lines</div><div class="m"><i style="width:${pl}%"></i></div></div>
+  <div class="kpi hi"><div class="n">$ in band</div><div class="v">${pctS(t.ud,t.d)}</div><div class="s">${money(t.ud)} of ${money(t.d)} net</div><div class="m"><i style="width:${pd}%"></i></div></div>
+  <div class="kpi"><div class="n">Avg line in band</div><div class="v">${t.un?moneyFull(t.ud/t.un):"—"}</div><div class="s">vs ${t.n?moneyFull(t.d/t.n):"—"} average line overall</div></div>
+  <div class="kpi${unid.length/(t.n||1)>0.1?" warn":""}"><div class="n">Unidentified brand</div><div class="v">${pctS(unid.length,t.n)}</div><div class="s">${fmtInt(unid.length)} lines · ${fmtInt(ubn)} in band</div></div>`;
+}
+function renderFinding(st){ const t=st.tot, el=$("finding");
+  if (!t.n){ el.textContent="No lines match these filters."; return; }
+  const band = S.scope==="per" ? "the per-"+DIMS[S.groupBy].label.toLowerCase()+" cutoffs" : (bandMin()>0?"a "+moneyFull(bandMin())+"–"+moneyFull(S.thr)+" band":"a "+moneyFull(S.thr)+" cutoff");
+  let best=null; for (const [k,b] of st.groups) if (b.n>=20){ const p=b.un/b.n; if (!best||p>best.p) best={k,p}; }
+  el.innerHTML=`With ${esc(band)}, auto-handling would cover <b>${pctS(t.un,t.n)} of lines</b> (${fmtInt(t.un)}) but only <b>${pctS(t.ud,t.d)} of net dollars</b> (${money(t.ud)}).`+(best&&st.groups.size>1?` Highest line coverage by ${esc(DIMS[S.groupBy].label.toLowerCase())}: ${esc(best.k)} at ${Math.round(best.p*100)}%.`:"");
+}
+function sortedGroups(m){ return [...m.entries()].sort((a,b)=>b[1].d-a[1].d); }
+function renderBars(st){
+  const g=orderKeys("div",[...st.groups.keys()]);
+  const divThr=d=>S.scope==="per"?(S.per["div|"+d]??S.thr):S.thr, lo=bandMin();
+  $("bars").innerHTML=g.map(k=>{ const b=st.groups.get(k), pl=pctN(b.un,b.n)||0, pd=Math.max(0,Math.min(100,pctN(b.ud,b.d)||0));
+    return `<div class="dv"><h4>${esc(k)} <span>${esc(DIV_NAME[k]||"")} · ${lo>0?moneyFull(lo)+"–":"≤ "}${moneyFull(divThr(k))}</span></h4>
+      <div class="mrow"><span class="lab">Lines</span><div class="trk"><i style="width:${pl}%"></i></div><div class="mv"><span><b>${fmtInt(b.un)}</b> of ${fmtInt(b.n)}</span><b>${pctS(b.un,b.n)}</b></div></div>
+      <div class="mrow"><span class="lab">$</span><div class="trk"><i style="width:${pd}%"></i></div><div class="mv"><span><b>${money(b.ud)}</b> of ${money(b.d)}</span><b>${pctS(b.ud,b.d)}</b></div></div></div>`; }).join("")||'<div class="empty">No lines match the filters.</div>';
+}
+function renderMatrix(){
+  const C=S.mxC, sum=C==="sum", lvl=+S.mxL; $("mxMWrap").classList.toggle("hidden",sum);
+  const node=()=>({b:blank(),cells:new Map(),kids:new Map()});
+  const root=node(), colTot=new Map();
+  const put=(nd,r,ck)=>{ add(nd.b,r); if (!sum){ if (!nd.cells.has(ck)) nd.cells.set(ck,blank()); add(nd.cells.get(ck),r); } };
+  for (const r of S.filtered){ const ck=sum?null:r[C]; put(root,r,ck);
+    if (!sum){ if (!colTot.has(ck)) colTot.set(ck,blank()); add(colTot.get(ck),r); }
+    let nd=root; for (const key of [r.div, r.brand, r.axe]){ if (!nd.kids.has(key)) nd.kids.set(key,node()); nd=nd.kids.get(key); put(nd,r,ck); } }
+  const CK = sum ? [] : orderKeys(C,[...colTot.keys()],k=>colTot.get(k).d).slice(0,14);
+  const val=b=>{ if (!b||!b.n) return null; switch(S.mxM){ case "pl":return pctN(b.un,b.n); case "pd":return pctN(b.ud,b.d); case "ud":return b.ud; case "ul":return b.un; default:return b.d; } };
+  const fmt=b=>{ const v=val(b); if (v==null) return ""; if (S.mxM==="pl") return pctS(b.un,b.n); if (S.mxM==="pd") return pctS(b.ud,b.d); if (S.mxM==="ul") return fmtInt(v); return money(v); };
+  const isPct=S.mxM==="pl"||S.mxM==="pd";
+  let vmax=isPct?100:0; if (!isPct){ const walk=(nd,d)=>{ for (const [,k] of nd.kids){ if (d<=lvl) for (const c of CK){ const v=val(k.cells.get(c)); if (v!=null) vmax=Math.max(vmax,Math.abs(v)); } if (d<lvl) walk(k,d+1); } }; walk(root,1); }
+  const cell=b=>{ const v=val(b); const a=v==null||!vmax?0:Math.min(1,Math.abs(v)/vmax); const thin=b&&b.n<5&&isPct;
+    return `<td class="h${thin?" thin":""}" style="background:color-mix(in srgb,var(--accf) ${Math.round(a*55)}%,transparent)" title="${b?fmtExact(b.un)+" of "+fmtExact(b.n)+" lines in band · "+moneyFull(b.ud)+" of "+moneyFull(b.d):""}">${fmt(b)}</td>`; };
+  const lo=bandMin(), divThr=d=>S.scope==="per"?(S.per["div|"+d]??S.thr):S.thr, tl=v=>(lo>0?moneyFull(lo)+"–":"≤ ")+moneyFull(v);
+  const sumCells=(b,thr)=>`<td>${thr}</td><td>${fmtInt(b.n)}</td><td>${fmtInt(b.un)}</td><td class="pc">${pctS(b.un,b.n)}</td><td>${money(b.d)}</td><td>${money(b.ud)}</td><td class="pc">${pctS(b.ud,b.d)}</td><td>${b.un?moneyFull(b.ud/b.un):"—"}</td>`;
+  const rowCells=(nd,thr)=> sum ? sumCells(nd.b,thr) : CK.map(c=>cell(nd.cells.get(c))).join("")+`<td><b>${fmt(nd.b)}</b></td>`;
+  const axName=x=>x==="*General*"?"General":x.charAt(0)+x.slice(1).toLowerCase();
+  let body="";
+  for (const d of orderKeys("div",[...root.kids.keys()])){ const D=root.kids.get(d), fold=S.collapsed.has(d)||lvl===1;
+    body+=`<tr class="cat${S.collapsed.has(d)?" fold":""}${lvl===1?" nofold":""}" data-div="${esc(d)}"><td>${esc(d)} <span class="note" style="font-weight:500">${esc(DIV_NAME[d]||"")}${lvl>1?" · "+D.kids.size+" brand"+(D.kids.size>1?"s":""):""}</span></td>${rowCells(D,tl(divThr(d)))}</tr>`;
+    if (fold) continue;
+    for (const [bn,B] of [...D.kids.entries()].sort((a,b)=>b[1].b.d-a[1].b.d)){ const bk=d+"|"+bn, bf=S.bcollapsed.has(bk);
+      body+=`<tr class="br${lvl===3?" clk":""}${bf?" fold":""}" data-bk="${esc(bk)}"><td>${esc(bn)}</td>${rowCells(B,tl(divThr(d)))}</tr>`;
+      if (lvl===3 && !bf) for (const ax of orderKeys("axe",[...B.kids.keys()])) body+=`<tr class="a3"><td>${esc(axName(ax))}</td>${rowCells(B.kids.get(ax),tl(divThr(d)))}</tr>`; } }
+  body+=`<tr class="tot"><td>Total</td>${sum?sumCells(root.b,esc(ruleLabel())):CK.map(c=>`<td>${fmt(colTot.get(c))}</td>`).join("")+`<td>${fmt(root.b)}</td>`}</tr>`;
+  const first=["Division","Division › Brand","Division › Brand › Axe"][lvl-1];
+  const head=sum?["Threshold","Lines","Lines in band",'<span>% lines</span>',"Net $","$ in band",'<span>% $</span>',"Avg in band"].map((h,i)=>`<th${i===3||i===6?' class="pc"':""}>${h}</th>`).join("")
+    : CK.map(k=>`<th>${esc(C==="axe"?axName(k):k)}</th>`).join("")+"<th>Total</th>";
+  $("matrix").innerHTML=`<thead><tr><th>${first}${sum?"":" \\ "+esc(DIMS[C].label)}</th>${head}</tr></thead><tbody>${body}</tbody>`;
+  $("mxNote").textContent=(!sum&&colTot.size>CK.length?"Showing the first "+CK.length+" of "+colTot.size+" columns; totals include everything. ":"")+(!sum&&isPct?"Faded cells have fewer than 5 lines.":"");
+}
+function renderPer(){
+  const on=S.scope==="per"; $("perWrap").classList.toggle("hidden",!on);
+  $("perChip").textContent="Each "+DIMS[S.groupBy].label.toLowerCase()+" its own";
+  if (!on) return; const m=new Map(); for (const r of S.filtered){ const k=r.div; m.set(k,(m.get(k)||0)+1); }
+  const keys=orderKeys("div",[...new Set([...DIV_ORDER.filter(d=>!S.f.div.size||S.f.div.has(d)),...m.keys()])],k=>m.get(k)||0);
+  $("perGrid").innerHTML=keys.map(k=>{ const v=S.per[S.groupBy+"|"+k]; return `<label title="${esc(k)}${DIV_NAME[k]?" · "+DIV_NAME[k]:""}"><span>${esc(k)}${m.get(k)?"":" (no lines)"}</span><input type="number" min="0" step="10" data-k="${esc(k)}" value="${v??""}" placeholder="${S.thr}"></label>`; }).join("");
+}
+function renderLocks(){
+  $("lockEmpty").classList.toggle("hidden",S.locks.length>0); $("lockWrap").classList.toggle("hidden",!S.locks.length);
+  $("lockTable").innerHTML=S.locks.length?`<thead><tr><th>Scenario</th><th>Band</th><th>Lines in band</th><th class="pc">% lines</th><th>$ in band</th><th class="pc">% $</th><th>Net $</th></tr></thead><tbody>${S.locks.map(l=>`<tr><td><span style="color:${l.color}">●</span> ${esc(l.name)}<div class="note">${esc(l.filters)}</div></td><td>${esc(l.band)}</td><td>${fmtInt(l.t.un)} / ${fmtInt(l.t.n)}</td><td class="pc">${pctS(l.t.un,l.t.n)}</td><td>${money(l.t.ud)}</td><td class="pc">${pctS(l.t.ud,l.t.d)}</td><td>${money(l.t.d)}</td></tr>`).join("")}</tbody>`:"";
+  $("locks").innerHTML=S.locks.map(l=>`<div class="lock" style="--c:${l.color}"><button class="x" data-rm="${l.id}">Remove</button><h3>${esc(l.name)}</h3><div class="f">${esc(l.filters)}</div><div class="bars">${l.groups.map(g=>`<div class="brow"><div class="bl">${esc(g.k)}</div><div><div class="trk"><i style="width:${g.pl}%"></i></div><div class="trk" style="margin-top:3px;height:6px"><i style="width:${g.pd}%"></i></div></div><div class="bv">${Math.round(g.pl)}% · ${Math.round(g.pd)}% $</div></div>`).join("")}</div><p class="note">Thick bar = % of lines in band, thin bar = % of net $ in band.</p></div>`).join("");
+}
+function renderGaps(){
+  const m=new Map(); for (const r of S.filtered) if (r.brand===UNID){ const k=r.div+"\u0001"+(r.acro||"(blank)"); if (!m.has(k)) m.set(k,blank()); add(m.get(k),r); }
+  const g=[...m.entries()].sort((a,b)=>b[1].n-a[1].n).slice(0,25);
+  $("gaps").innerHTML=g.length?`<thead><tr><th>Item Text prefix</th><th>Division</th><th>Lines</th><th>Net $</th><th>Lines in band</th></tr></thead><tbody>${g.map(([k,b])=>{ const [d,a]=k.split("\u0001"); return `<tr><td><code>${esc(a)}</code></td><td>${esc(d)}</td><td>${fmtInt(b.n)}</td><td>${money(b.d)}</td><td>${fmtInt(b.un)}</td></tr>`; }).join("")}</tbody>`:'<tbody><tr><td>Every filtered line matched a brand.</td></tr></tbody>';
+}
+function renderRules(){
+  const codes=new Map(); for (const [a,b,x,d] of BRAND_AXE_MAPPING){ const k=bname(b,d); (codes.get(k)||codes.set(k,[]).get(k)).push(a+" "+(x==="*General*"?"General":x.toLowerCase())); }
+  $("rules").innerHTML=`<div class="scroll"><table><thead><tr><th>Item Text prefix</th><th>Division</th><th>Brand</th><th>Axe</th></tr></thead><tbody>${BRAND_AXE_MAPPING.map(([a,b,x,d])=>`<tr><td><code>${a}</code></td><td>${d}</td><td>${esc(bname(b,d))}</td><td>${esc(x)}</td></tr>`).join("")}</tbody></table></div>
+  <p class="note">Business Area: ${Object.entries(DIV_MAPPING).map(([k,v])=>k+" → "+v).join(", ")}. Brand and Axe = first 4 characters of Item Text + division. Type of deduction: R07 → COOP - Commercial, R15 → EXR - Finance.</p>`;
+  renderPortfolio();
+}
+function renderPortfolio(){
+  const lines=new Map(), unid=new Map(); for (const r of S.rows){ lines.set(r.brand,(lines.get(r.brand)||0)+1); if (r.brand===UNID) unid.set(r.div,(unid.get(r.div)||0)+1); }
+  const codes=new Map(); for (const [a,b,x,d] of BRAND_AXE_MAPPING){ const k=bname(b,d); (codes.get(k)||codes.set(k,[]).get(k)).push([a,x]); }
+  let body="";
+  for (const d of DIV_ORDER){ const list=PORTFOLIO[d]; const mapped=list.filter(x=>x[1]).length;
+    body+=`<tr class="cat" style="cursor:default"><td colspan="4">${d} · ${esc(DIV_NAME[d])} <span class="note" style="font-weight:500">${list.length} brands · ${mapped} with Item Text codes</span></td></tr>`;
+    body+=list.map(([n,m])=>{ const c=m?codes.get(m)||[]:[]; const ln=m?lines.get(m)||0:0;
+      return `<tr class="br"><td>${esc(n)}</td><td class="ax">${c.length?c.map(([a,x])=>`<span class="tag ok"><code style="background:none;padding:0">${a}</code> ${esc(x==="*General*"?"General":x.charAt(0)+x.slice(1).toLowerCase())}</span>`).join(""):'<span class="tag">No code in mapping</span>'}</td><td>${m?fmtInt(ln):"—"}</td><td>${ln?pctS(ln,S.rows.length):"—"}</td></tr>`; }).join("");
+    { const u=unid.get(d)||0; body+=`<tr class="br"><td>${UNID}</td><td class="ax"><span class="tag">Item Text prefix not in the mapping</span></td><td>${fmtInt(u)}</td><td>${u?pctS(u,S.rows.length):"—"}</td></tr>`; } }
+  $("portfolio").innerHTML=`<thead><tr><th>Division / brand</th><th style="text-align:left">Item Text codes → axe</th><th>Lines in file</th><th>% of lines</th></tr></thead><tbody>${body}</tbody>`;
+}
+
+/* ---------- Refresh ---------- */
+let rafT=0;
+function refreshAll(){ S.filtered=S.rows.filter(r=>passes(r,null)); renderFacets(); buildHist(); computeCurve(); renderPer(); refreshThr(); }
+function refreshThr(){ cancelAnimationFrame(rafT); rafT=requestAnimationFrame(()=>{
+  const st=groupStats(S.filtered,S.groupBy); S.stats=st;
+  $("bigThr").textContent = S.scope==="per" ? "Per "+DIMS[S.groupBy].label.toLowerCase() : moneyFull(S.thr);
+  $("bigThr").classList.toggle("small",S.scope==="per"); paintHist();
+  const lo=bandMin(); $("ruleTxt").textContent = S.scope==="per" ? ruleLabel() : (lo>0 ? moneyFull(lo)+" ≤ Amount ≤ "+moneyFull(S.thr) : "0 < Amount ≤ "+moneyFull(S.thr));
+  renderKpis(st); renderFinding(st); renderCurves(); renderDivMarks(); renderBars(st); renderMatrix(); renderGaps(); renderLocks(); savePrefs(); }); }
+function syncControls(){
+  document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("on",b.dataset.mode===S.mode));
+  document.querySelectorAll("[data-scope]").forEach(b=>b.classList.toggle("on",b.dataset.scope===S.scope));
+  $("minWrap").classList.toggle("hidden",S.mode!=="between"); $("thrLbl").textContent=S.scope==="per"?"Default for blanks ($)":S.mode==="between"?"To ($)":"Threshold ($)";
+  $("thr").value=S.thr; $("thrMin").value=S.min; setSlider(); $("exNeg").checked=S.exNeg;
+  const opts=d=>Object.keys(DIMS).map(k=>`<option value="${k}"${k===d?" selected":""}>${DIMS[k].label}</option>`).join("");
+  $("mxL").value=String(S.mxL); $("mxC").value=S.mxC; $("mxM").value=S.mxM; void opts;
+}
+/* slider runs on a square-root scale so $0–$1,000 gets most of the track */
+const SMAX=5000, posToThr=p=>{ const v=(p/1000)**2*SMAX; return v<200?Math.round(v/5)*5:v<1000?Math.round(v/10)*10:Math.round(v/50)*50; };
+const thrToPos=v=>Math.round(Math.sqrt(Math.min(SMAX,Math.max(0,v))/SMAX)*1000);
+function setSlider(){ const sl=$("slider"); sl.value=thrToPos(S.thr); sl.style.setProperty("--p",(sl.value/10)+"%"); }
+const HB=60; let histBins=[];
+const binOf=a=>Math.min(HB-1,Math.floor(Math.sqrt(a/SMAX)*HB));
+function buildHist(){ const c=new Array(HB).fill(0);
+  for (const r of S.filtered){ if (r.amount<=0||r.amount>SMAX) continue; c[binOf(r.amount)]++; }
+  const mx=Math.max(1,...c); histBins=c;
+  $("hist").innerHTML=c.map((n,i)=>`<i style="height:${n?Math.max(3,Math.sqrt(n/mx)*100):0}%"></i>`).join("");
+  $("ticks").innerHTML=[0,100,400,1000,2500,5000].map(v=>`<span style="left:${thrToPos(v)/10}%">${v>=1000?"$"+v/1000+"K":"$"+v}</span>`).join(""); paintHist(); }
+function paintHist(){ const bars=$("hist").children, inb=new Array(HB).fill(0);
+  for (const r of S.filtered) if (r.amount>0 && r.amount<=SMAX && inBand(r)) inb[binOf(r.amount)]++;
+  for (let i=0;i<bars.length;i++){ const n=histBins[i]||0, f=n?inb[i]/n*100:0, hi=posToThr((i+1)/HB*1000), loB=posToThr(i/HB*1000);
+    bars[i].style.background=`linear-gradient(to top, var(--accf) ${f}%, color-mix(in srgb,var(--blue) 55%,var(--card)) ${f}%)`;
+    bars[i].title=`${moneyFull(loB)}–${moneyFull(hi)}: ${fmtInt(n)} lines, ${fmtInt(inb[i])} in band`; } }
+function renderDivMarks(){ const el=$("divMarks"), per=S.scope==="per"; el.classList.toggle("on",per);
+  if (!per){ el.innerHTML=""; return; }
+  const present=new Set(S.filtered.map(r=>r.div)); const byCut=new Map();
+  for (const d of DIV_ORDER) if (present.has(d)){ const v=Math.min(SMAX,S.per["div|"+d]??S.thr); (byCut.get(v)||byCut.set(v,[]).get(v)).push(d); }
+  const items=[...byCut.entries()].map(([v,ds])=>({v,ds,pos:thrToPos(v)/10})).sort((x,y)=>x.pos-y.pos); const last=[-99,-99];
+  for (const it of items){ const w=it.ds.join(" · ").length*0.9+3; it.row = it.pos-last[0]>=w ? 0 : it.pos-last[1]>=w ? 1 : 0; last[it.row]=it.pos; }
+  el.style.height = items.some(it=>it.row) ? "48px" : "";
+  el.innerHTML=items.map(({v,ds,row})=>`<span style="bottom:${2+row*22}px;left:${thrToPos(v)/10}%;background:${ds.length>1?"var(--ink)":DIV_COLOR[ds[0]]};border-color:${ds.length>1?"var(--ink)":DIV_COLOR[ds[0]]}" title="${esc(ds.join(", "))} ≤ ${moneyFull(v)}">${esc(ds.join(" · "))}</span>`).join(""); }
+function setThr(v){ v=Math.max(0,Math.round(+v||0)); S.thr=v; $("thr").value=v; setSlider();
+  refreshThr(); }
+
+/* ---------- Export ---------- */
+let DL=null; const inClaude=!!(window.claude&&window.claude.use);
+if (inClaude) window.claude.use("downloads").then(d=>{DL=d;}).catch(()=>{});
+async function saveFile(name, data){
+  if (inClaude){ if (!DL){ toast("Downloads aren’t available in this view. Use Copy summary instead."); return; }
+    try{ await DL.save({filename:name,data}); }catch(e){ if (e&&e.code!=="declined") toast("Couldn’t save the file ("+(e.code||"error")+")."); } return; }
+  const url=URL.createObjectURL(new Blob([data])); const a=document.createElement("a"); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function summaryAoa(){ const st=S.stats, lbl=DIMS[S.groupBy].label;
+  const out=[[lbl,"Lines","Lines in band","% lines","Net $","$ in band","% $"]];
+  for (const [k,b] of sortedGroups(st.groups)) out.push([k,b.n,b.un,pctN(b.un,b.n)==null?"":+(pctN(b.un,b.n)).toFixed(1),+b.d.toFixed(2),+b.ud.toFixed(2),pctN(b.ud,b.d)==null?"":+(pctN(b.ud,b.d)).toFixed(1)]);
+  const t=st.tot; out.push(["Total",t.n,t.un,pctN(t.un,t.n)==null?"":+(pctN(t.un,t.n)).toFixed(1),+t.d.toFixed(2),+t.ud.toFixed(2),pctN(t.ud,t.d)==null?"":+(pctN(t.ud,t.d)).toFixed(1)]); return out; }
+async function exportLines(){
+  const inb=S.filtered.filter(inBand); if (!inb.length){ toast("No lines in band to export."); return; }
+  const H=["Div","Brand","Axe","Type of deduction","Threshold used",...S.headers];
+  const aoa=[H, ...inb.map(r=>[r.div,r.brand,r.axe,r.reason,ruleMax(r),...(S.data[r.i]||[])])];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa,{cellDates:true}),"Lines in band");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summaryAoa()),"Summary");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Source file",S.name],["Band",ruleLabel()],["Filters",filterLabel()],["Rule","Positive amounts only; From ≤ Amount ≤ threshold"],["Created",localDate()]]),"Scenario");
+  const buf=XLSX.write(wb,{type:"array",bookType:"xlsx"});
+  const tag = S.scope==="per" ? "per division" : (bandMin()>0 ? bandMin()+"-"+S.thr : "up to "+S.thr);
+  await saveFile("COOP lines in band "+tag+" "+localDate()+".xlsx", new Uint8Array(buf));
+}
+async function copySummary(){
+  const head=["COOP threshold scenario","Band: "+ruleLabel(),"Filters: "+filterLabel(),""].join("\n");
+  const txt=head+"\n"+summaryAoa().map(r=>r.join("\t")).join("\n");
+  try{ await navigator.clipboard.writeText(txt); toast("Summary copied: paste into Excel or an email."); }catch(e){ toast("Copy was blocked by the browser."); }
+}
+
+/* ---------- Events ---------- */
+const drop=$("drop"), fi=$("file");
+drop.addEventListener("click",()=>fi.click()); drop.addEventListener("keydown",e=>{ if (e.key==="Enter"||e.key===" "){ e.preventDefault(); fi.click(); } });
+fi.addEventListener("change",()=>{ if (fi.files[0]) loadFile(fi.files[0]); fi.value=""; });
+["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{ e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{ e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop",e=>{ const f=e.dataTransfer.files[0]; if (f) loadFile(f); });
+$("btnSample").addEventListener("click",()=>{ if (typeof XLSX==="undefined"){ setStatus("The Excel library did not load.",true); return; } start(sampleData(),"Sample data (synthetic)",true); });
+$("btnNew").addEventListener("click",()=>{ $("app").classList.add("hidden"); $("fileBar").classList.add("hidden"); $("secbar").classList.add("hidden"); $("loadPanel").classList.remove("hidden"); setStatus(""); });
+
+document.addEventListener("click",e=>{
+  const t=e.target; const msb=t.closest(".ms-btn");
+  document.querySelectorAll(".ms-pop").forEach(p=>{ const own=p.parentElement.contains(t); if (!own||msb){ if (!(msb&&p.parentElement===msb.parentElement)){ p.hidden=true; p.previousElementSibling.setAttribute("aria-expanded","false"); } } });
+  if (msb){ const p=msb.nextElementSibling; p.hidden=!p.hidden; msb.setAttribute("aria-expanded",String(!p.hidden)); if (!p.hidden) p.querySelector("input").focus(); return; }
+  const grp=t.closest("[data-grp]"); if (grp){ const d=grp.dataset.grp; for (const [b,dv] of BRAND_DIV) if (dv===d) S.f.brand.add(b); refreshAll(); return; }
+  const act=t.closest(".ms-act button"); if (act){ const ms=act.closest(".ms"), f=ms.dataset.f, set=S.f[f];
+    if (act.dataset.a==="none") set.clear();
+    else if (act.dataset.a==="all") ms.querySelectorAll(".ms-opt:not([hidden]) input").forEach(i=>set.add(i.value));
+    else if (act.dataset.a==="recent"){ set.clear(); [...ms.querySelectorAll(".ms-opt input")].map(i=>i.value).filter(v=>/^\d{4}-\d\d$/.test(v)).sort().reverse().slice(0,12).forEach(v=>set.add(v)); }
+    refreshAll(); return; }
+  const rf=t.closest("[data-rmf]"); if (rf){ const f=rf.dataset.rmf;
+    if (f==="all"){ for (const k of FACETS) S.f[k].clear(); S.exNeg=false; $("exNeg").checked=false; }
+    else if (f==="exNeg"){ S.exNeg=false; $("exNeg").checked=false; } else S.f[f].delete(rf.dataset.v);
+    refreshAll(); return; }
+  if (t.dataset.mode){ S.mode=t.dataset.mode; syncControls(); computeCurve(); refreshThr(); return; }
+  if (t.dataset.scope){ S.scope=t.dataset.scope; syncControls(); renderPer(); computeCurve(); refreshThr(); return; }
+  if (t.dataset.p){ setThr(t.dataset.p); return; }
+  if (t.dataset.rm){ S.locks=S.locks.filter(l=>String(l.id)!==t.dataset.rm); refreshThr(); return; }
+  const cr=t.closest("#matrix tr.cat[data-div]"); if (cr && S.mxL!=="1"){ const d=cr.dataset.div; S.collapsed.has(d)?S.collapsed.delete(d):S.collapsed.add(d); renderMatrix(); return; }
+  const br=t.closest("#matrix tr.br.clk"); if (br){ const k=br.dataset.bk; S.bcollapsed.has(k)?S.bcollapsed.delete(k):S.bcollapsed.add(k); renderMatrix(); return; }
+});
+document.addEventListener("change",e=>{ const t=e.target; if (t.matches(".ms-list input")){ const set=S.f[t.closest(".ms").dataset.f]; t.checked?set.add(t.value):set.delete(t.value); refreshAll(); } });
+document.addEventListener("input",e=>{ const t=e.target;
+  if (t.matches(".ms-pop input[type=search]")){ const q=norm(t.value); t.closest(".ms").querySelectorAll(".ms-opt").forEach(o=>{ o.hidden=!!q&&!norm(o.textContent).includes(q); }); }
+  if (t.matches("#perGrid input")){ const k=S.groupBy+"|"+t.dataset.k; if (t.value==="") delete S.per[k]; else S.per[k]=Math.max(0,+t.value); computeCurve(); refreshThr(); } });
+document.addEventListener("keydown",e=>{ if (e.key==="Escape") document.querySelectorAll(".ms-pop").forEach(p=>{ p.hidden=true; }); });
+$("slider").addEventListener("input",e=>{ S.thr=posToThr(+e.target.value); $("thr").value=S.thr; e.target.style.setProperty("--p",(e.target.value/10)+"%"); refreshThr(); });
+$("thr").addEventListener("input",e=>setThr(e.target.value));
+$("thrMin").addEventListener("input",e=>{ S.min=Math.max(0,+e.target.value||0); computeCurve(); refreshThr(); });
+$("exNeg").addEventListener("change",e=>{ S.exNeg=e.target.checked; refreshAll(); });
+$("mxL").addEventListener("change",e=>{ S.mxL=e.target.value; renderMatrix(); savePrefs(); });
+$("mxC").addEventListener("change",e=>{ S.mxC=e.target.value; refreshThr(); });
+$("mxM").addEventListener("change",e=>{ S.mxM=e.target.value; refreshThr(); });
+$("railTog").addEventListener("click",()=>{ const o=$("rail").classList.toggle("open"); $("railTog").setAttribute("aria-expanded",String(o)); });
+$("btnReset2").addEventListener("click",()=>$("btnReset").click());
+$("btnLock2").addEventListener("click",()=>$("btnLock").click());
+$("btnReset").addEventListener("click",()=>{ for (const k of FACETS) S.f[k].clear(); S.exNeg=false; $("exNeg").checked=false; refreshAll(); });
+$("btnClearLocks").addEventListener("click",()=>{ S.locks=[]; refreshThr(); });
+$("btnExport").addEventListener("click",exportLines);
+$("btnCopy").addEventListener("click",copySummary);
+let lockN=0;
+$("btnLock").addEventListener("click",()=>{ const st=groupStats(S.filtered,S.groupBy);
+  const groups=orderKeys("div",[...st.groups.keys()]).map(k=>{ const b=st.groups.get(k); return {k,pl:pctN(b.un,b.n)||0,pd:Math.max(0,Math.min(100,pctN(b.ud,b.d)||0)),ul:b.un,n:b.n}; });
+  lockN++; S.locks.push({id:lockN,color:COLORS[(lockN-1)%COLORS.length],name:"#"+lockN+" "+ruleLabel(),band:ruleLabel(),filters:filterLabel(),scope:S.scope,thr:S.thr,t:st.tot,groups,dim:DIMS[S.groupBy].label});
+  refreshThr(); toast("Locked scenario #"+lockN); });
+}
+</script>
+</body>
+</html>
