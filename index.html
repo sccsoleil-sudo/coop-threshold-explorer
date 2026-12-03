@@ -386,6 +386,7 @@ body.mxfull{overflow:hidden}
               <button class="btn" id="btnExport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Lines in band (.xlsx)</button>
               <button class="btn" id="btnCopy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>Copy summary</button>
               <button class="btn" id="btnReport" title="Download every table and chart as they look now, in one page you can open, share or print to PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>Download report</button>
+              <button class="btn" id="btnPpt" title="Download every table and chart as PowerPoint slides"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M8 13V9M12 13V7M16 13v-3"/></svg>PowerPoint</button>
             </div>
           </div>
         </div>
@@ -973,12 +974,12 @@ tr.cat td:first-child::before,tr.cat.fold td:first-child::before{content:none}
 @page{size:landscape;margin:10mm}
 @media print{html{zoom:.72}.rptbar{display:none}#matrix td,#matrix th{position:static}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.card{box-shadow:none}.rpt-main>section{break-before:page}.rpt-main>section#overview{break-before:auto}.scroll{overflow:visible}body{background:#fff}tr,.kpi,.lock,.dv{break-inside:avoid}}`;
   const ids=["overview","coverage","locked","cross","mapping"];
-  const meta=[["Source file",S.name||""],["Lines",fmtExact(S.rows.length)+" in file · "+fmtExact(S.filtered.length)+" after filters"],["Threshold",ruleLabel()],["Filters",filterLabel()],["Created",localDate()]];
+  const meta=[["Lines",fmtExact(S.rows.length)+" in file · "+fmtExact(S.filtered.length)+" after filters"],["Threshold",ruleLabel()],["Filters",filterLabel()],["Created",localDate()]];
   return `<!DOCTYPE html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>COOP threshold report ${esc(localDate())}</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>${css}\n${extra}</style></head><body>
-<header class="top"><div class="wrap"><div class="brand">${document.querySelector(".top .mark").outerHTML}<div><h1>COOP threshold report</h1><p>${esc(S.name||"")} · ${esc(localDate())}</p></div></div>
+<header class="top"><div class="wrap"><div class="brand">${document.querySelector(".top .mark").outerHTML}<div><h1>COOP threshold report</h1><p>${esc(localDate())}</p></div></div>
 <div class="rptbar"><button onclick="print()">Print / save as PDF</button></div></div></header>
 <main class="wrap rpt-main"><div class="rpt-meta">${meta.map(([k,v])=>`<div>${esc(k)}<b>${esc(v)}</b></div>`).join("")}</div>
 ${ids.map(reportSection).join("\n")}
@@ -988,6 +989,102 @@ async function downloadReport(){
   if (!S.rows||!S.rows.length){ toast("Load a file first."); return; }
   try{ const html=buildReport(); await saveFile("COOP threshold report "+localDate()+".html", new TextEncoder().encode(html)); }
   catch(e){ toast("Couldn’t build the report."); console.error(e); }
+}
+/* ---------- PowerPoint: every section as slides, in the tool's colours ---------- */
+let pptxLib=null;
+function loadPptx(){ if (window.PptxGenJS) return Promise.resolve(); if (pptxLib) return pptxLib;
+  pptxLib=new Promise((ok,no)=>{ const sc=document.createElement("script"); sc.src="https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js"; sc.onload=()=>ok(); sc.onerror=()=>{ pptxLib=null; no(new Error("load")); }; document.head.appendChild(sc); }); return pptxLib; }
+const pxCv=document.createElement("canvas"); pxCv.width=pxCv.height=1; const pxCtx=pxCv.getContext("2d",{willReadFrequently:true});
+function hexOf(css,bg){ pxCtx.fillStyle=bg||"#ffffff"; pxCtx.fillRect(0,0,1,1); pxCtx.fillStyle="#000"; pxCtx.fillStyle=css||"transparent"; pxCtx.fillRect(0,0,1,1);
+  const d=pxCtx.getImageData(0,0,1,1).data; return [d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,"0")).join("").toUpperCase(); }
+function cellBg(el){ let e=el; while (e&&e!==document.body){ const c=getComputedStyle(e).backgroundColor; if (c&&c!=="rgba(0, 0, 0, 0)"&&c!=="transparent") return hexOf(c); e=e.parentElement; } return "FFFFFF"; }
+async function svgPng(svg){ const r=svg.getBoundingClientRect(), cl=svg.cloneNode(true);
+  const src=[svg,...svg.querySelectorAll("*")], dst=[cl,...cl.querySelectorAll("*")];
+  const P=["fill","stroke","stroke-width","stroke-dasharray","stroke-linecap","stroke-linejoin","opacity","fill-opacity","stroke-opacity","font-size","font-weight","font-family","text-anchor","dominant-baseline","visibility","display"];
+  src.forEach((s,i)=>{ const cs=getComputedStyle(s); dst[i].setAttribute("style",P.map(p=>p+":"+cs.getPropertyValue(p)).join(";")); });
+  cl.setAttribute("width",r.width); cl.setAttribute("height",r.height); cl.setAttribute("xmlns","http://www.w3.org/2000/svg");
+  const xml=new XMLSerializer().serializeToString(cl);
+  const img=new Image(); await new Promise((ok,no)=>{ img.onload=ok; img.onerror=no; img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(xml); });
+  const k=2, cv=document.createElement("canvas"); cv.width=r.width*k; cv.height=r.height*k; const cx=cv.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(img,0,0,cv.width,cv.height);
+  return {data:cv.toDataURL("image/png").replace(/^data:/,""), w:r.width, h:r.height}; }
+function domTable(tbl){ const rows=[]; for (const tr of tbl.querySelectorAll("tr")){ if (tr.offsetParent===null&&!tr.closest("thead")) continue;
+  rows.push({head:!!tr.closest("thead"), cls:tr.className, cells:[...tr.children].map(td=>{ const cs=getComputedStyle(td);
+    const tags=td.querySelectorAll(".tag"); return {text:(tags.length?[...tags].map(x=>x.innerText.trim()).join(", "):td.innerText).replace(/\s+/g," ").trim(), fill:cellBg(td), color:hexOf(cs.color), bold:+cs.fontWeight>=600, align:cs.textAlign==="left"||cs.textAlign==="start"?"left":"right"}; })}); } return rows; }
+async function exportPpt(){
+  if (!S.rows||!S.rows.length){ toast("Load a file first."); return; }
+  toast("Building the PowerPoint…");
+  try{ await loadPptx(); }catch(e){ toast("Couldn’t load the PowerPoint library. Check the connection and try again."); return; }
+  const root=document.documentElement, prevTheme=root.getAttribute("data-theme"); root.setAttribute("data-theme","light");
+  try{
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  const probe=document.createElement("span"); probe.style.display="none"; document.body.appendChild(probe);
+  const V=n=>{ probe.style.color="var("+n+")"; return hexOf(getComputedStyle(probe).color); };
+  const BLUE=V("--blue"), BLUED=V("--blueD"), ACC=V("--acc"), INK=V("--ink"), MUTE=V("--mute"), LINE=V("--line"), PANEL=V("--panel"), BG=V("--bg");
+  const F="Arial", W=13.333, date=localDate();
+  const pptx=new PptxGenJS(); pptx.layout="LAYOUT_WIDE"; pptx.title="COOP threshold report "+date;
+  const slide=(title,sub)=>{ const s=pptx.addSlide(); s.background={color:BG};
+    s.addShape(pptx.ShapeType.rect,{x:0,y:0,w:W,h:0.85,fill:{color:BLUED},line:{color:BLUED}});
+    s.addText(title,{x:0.45,y:0.12,w:W-0.9,h:0.42,fontFace:F,fontSize:22,bold:true,color:"FFFFFF",margin:0});
+    if (sub) s.addText(sub,{x:0.45,y:0.52,w:W-0.9,h:0.26,fontFace:F,fontSize:11,color:"D8DEF5",margin:0});
+    s.addText("COOP threshold report · "+date,{x:0.45,y:7.12,w:6,h:0.25,fontFace:F,fontSize:8,color:MUTE,margin:0});
+    return s; };
+  const card=(s,x,y,w,h)=>s.addShape(pptx.ShapeType.roundRect,{x,y,w,h,rectRadius:0.12,fill:{color:"FFFFFF"},line:{color:LINE,width:0.75}});
+  const tableSlides=(title,sub,rows,opt)=>{ const head=rows.filter(r=>r.head), body=rows.filter(r=>!r.head); if (!head.length&&!body.length) return;
+    const nCol=Math.max(...rows.map(r=>r.cells.length)), colChunk=opt.colChunk||nCol, perRow=opt.rows||16;
+    const colSets=[]; if (nCol<=colChunk) colSets.push([...Array(nCol).keys()]);
+    else { const mid=[...Array(nCol-2).keys()].map(i=>i+1); for (let i=0;i<mid.length;i+=colChunk-2) colSets.push([0,...mid.slice(i,i+colChunk-2),...(i+colChunk-2>=mid.length?[nCol-1]:[])]); }
+    const pages=Math.ceil(body.length/perRow)||1, totalSlides=pages*colSets.length; let n=0;
+    for (const cols of colSets) for (let p=0;p<pages;p++){ n++;
+      const s=slide(title,[sub,totalSlides>1?"part "+n+" of "+totalSlides:""].filter(Boolean).join(" · "));
+      const pick=r=>{ if (r.cells.length===1&&cols.length>1){ const x=r.cells[0]; return [{text:x.text,options:{colspan:cols.length,fill:{color:x.fill},color:x.color,bold:true,align:"left",valign:"middle"}}]; }
+        return cols.map(c=>{ const x=r.cells[c]||{text:"",fill:(r.cells[0]||{}).fill||"FFFFFF",color:INK,bold:false,align:"right"};
+        return {text:x.text,options:{fill:{color:r.head?V("--blueS"):x.fill},color:r.head?BLUE:x.color,bold:r.head||x.bold||/cat|tot/.test(r.cls),align:c===0?"left":(opt.left&&opt.left.includes(c)?"left":x.align),valign:"middle"}}; }); };
+      const rws=[...head.map(pick),...body.slice(p*perRow,(p+1)*perRow).map(pick)];
+      const firstW=opt.firstW||2.6, tw=W-0.9, otherW=cols.length>1?(tw-firstW)/(cols.length-1):tw;
+      const colW=cols.map((c,i)=>i===0?firstW:(opt.colW&&opt.colW[c])||otherW); const sc=tw/colW.reduce((a,b)=>a+b,0);
+      s.addTable(rws,{x:0.45,y:1.1,w:tw,colW:colW.map(v=>v*sc),fontFace:F,fontSize:opt.font||(cols.length>12?8:9),rowH:0.3,margin:[2,5,2,5],border:{type:"solid",pt:0.5,color:LINE},autoPage:false}); } };
+  /* 1 title */
+  { const s=pptx.addSlide(); s.background={color:BLUED};
+    s.addText("COOP threshold report",{x:0.7,y:2.3,w:W-1.4,h:0.9,fontFace:F,fontSize:40,bold:true,color:"FFFFFF",margin:0});
+    s.addText("Division › Brand › Axe, by client and type of deduction",{x:0.7,y:3.2,w:W-1.4,h:0.5,fontFace:F,fontSize:16,color:"D8DEF5",margin:0});
+    s.addText([{text:"Threshold: ",options:{bold:true}},{text:ruleLabel()+"\n"},{text:"Filters: ",options:{bold:true}},{text:filterLabel()+"\n"},{text:"Lines: ",options:{bold:true}},{text:fmtExact(S.filtered.length)+" · created "+date}],{x:0.7,y:4.2,w:W-1.4,h:1.3,fontFace:F,fontSize:13,color:"FFFFFF",margin:0,valign:"top"}); }
+  /* 2 threshold + KPIs + by division */
+  { const s=slide("Threshold and coverage",ruleLabel()+" · "+filterLabel());
+    const k=[...document.querySelectorAll("#kpis .kpi")];
+    k.forEach((el,i)=>{ const x=0.45+i*3.13; card(s,x,1.1,2.98,1.45);
+      s.addText(el.querySelector(".n").innerText,{x:x+0.18,y:1.2,w:2.6,h:0.3,fontFace:F,fontSize:11,bold:true,color:MUTE,margin:0});
+      s.addText(el.querySelector(".v").innerText,{x:x+0.18,y:1.5,w:2.6,h:0.6,fontFace:F,fontSize:30,bold:true,color:i<2?ACC:INK,margin:0});
+      s.addText(el.querySelector(".s").innerText,{x:x+0.18,y:2.12,w:2.6,h:0.3,fontFace:F,fontSize:10,color:MUTE,margin:0}); });
+    const fd=$("finding").innerText; if (fd){ s.addShape(pptx.ShapeType.rect,{x:0.45,y:2.75,w:0.06,h:0.6,fill:{color:V("--accf")},line:{color:V("--accf")}});
+      s.addText(fd,{x:0.62,y:2.75,w:W-1.1,h:0.6,fontFace:F,fontSize:12,color:INK,margin:0,valign:"middle"}); }
+    const st=S.stats, lo=bandMin(), thrOf=d=>S.scope==="per"?(S.per["div|"+d]??S.thr):S.thr;
+    const gk=orderKeys("div",[...st.groups.keys()]);
+    const hd=["Division","Cutoff","Lines","Lines in band","% lines","Net $","$ in band","% $"].map((t,i)=>({text:t,options:{bold:true,color:i===4||i===7?ACC:BLUE,fill:{color:i===4||i===7?"F4E9FB":V("--blueS")},align:i?"right":"left"}}));
+    const rowOf=(name,b,cut,bold)=>[name,cut,fmtExact(b.n),fmtExact(b.un),pctS(b.un,b.n),money(b.d),money(b.ud),pctS(b.ud,b.d)].map((t,i)=>({text:String(t),options:{bold:bold||i===4||i===7,color:i===4||i===7?ACC:INK,fill:{color:bold?PANEL:"FFFFFF"},align:i?"right":"left"}}));
+    const rws=[hd,...gk.map(d=>rowOf(d+" · "+(DIV_NAME[d]||""),st.groups.get(d),(lo>0?moneyFull(lo)+"–":"≤ ")+moneyFull(thrOf(d)))),rowOf("Total",st.tot,ruleLabel().length>28?"per division":ruleLabel(),true)];
+    s.addText("By division",{x:0.45,y:3.55,w:5,h:0.3,fontFace:F,fontSize:13,bold:true,color:INK,margin:0});
+    s.addTable(rws,{x:0.45,y:3.9,w:W-0.9,colW:[3.2,1.6,1.1,1.3,1.0,1.4,1.4,1.43],fontFace:F,fontSize:11,rowH:0.36,margin:[2,6,2,6],border:{type:"solid",pt:0.5,color:LINE}}); }
+  /* 3 coverage charts */
+  { const s=slide("Coverage vs threshold","Purple = all lines, coloured = each division; dots mark the cutoffs");
+    const figs=[["figOverall","lgOverall","% of lines (count) at or under the cutoff"],["figGroup","lgGroup",$("groupCurveTitle").innerText]];
+    for (let i=0;i<2;i++){ const [fid,lid,t]=figs[i], x=0.45+i*6.3; card(s,x,1.05,6.13,5.9);
+      s.addText(t,{x:x+0.2,y:1.15,w:5.7,h:0.3,fontFace:F,fontSize:12,bold:true,color:INK,margin:0});
+      const lg=[...$(lid).children].map(sp=>{ const ii=sp.querySelector("i"); return {text:"■ ",options:{color:ii?hexOf(getComputedStyle(ii).backgroundColor):INK}}; });
+      const lgt=[...$(lid).children].flatMap((sp,j)=>[lg[j],{text:sp.innerText.trim()+"   ",options:{color:MUTE}}]);
+      if (lgt.length) s.addText(lgt,{x:x+0.2,y:1.45,w:5.7,h:0.45,fontFace:F,fontSize:9,margin:0,valign:"top"});
+      const svg=$(fid).querySelector("svg"); if (svg){ const im=await svgPng(svg); const iw=5.7, ih=Math.min(4.8,iw*im.h/im.w); s.addImage({data:im.data,x:x+0.2,y:1.95,w:iw,h:ih}); } } }
+  /* 4 locked scenarios */
+  if (S.locks.length) tableSlides("Locked scenarios","Saved scenarios compared",domTable($("lockTable")),{firstW:4.2,rows:12});
+  /* 5 cross view */
+  { const sel=id=>{ const o=$(id); return o.options[o.selectedIndex].text; };
+    const sub="Rows: "+sel("mxL")+" · Columns: "+sel("mxC")+(S.mxC==="sum"?"":" · Show: "+sel("mxM"));
+    tableSlides("Cross view",sub,domTable($("matrix")),{rows:15,colChunk:12,firstW:2.6}); }
+  /* 6 brands by division */
+  tableSlides("Brands by division","L'Oréal's four divisions, their brands and Item Text codes",domTable($("portfolio")),{rows:17,firstW:2.8,colW:{1:6.2,2:1.4,3:1.4},left:[1],font:9});
+  const data=await pptx.write({outputType:"uint8array"});
+  await saveFile("COOP threshold report "+date+".pptx", data);
+  } catch(e){ console.error(e); toast("Couldn’t build the PowerPoint."); }
+  finally{ document.querySelectorAll("body>span[style*='display: none']").forEach(x=>{ if (!x.id) x.remove(); }); if (prevTheme==null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme",prevTheme); }
 }
 async function copySummary(){
   const head=["COOP threshold scenario","Band: "+ruleLabel(),"Filters: "+filterLabel(),""].join("\n");
@@ -1055,6 +1152,7 @@ $("btnClearLocks").addEventListener("click",()=>{ S.locks=[]; refreshThr(); });
 $("btnExport").addEventListener("click",exportLines);
 $("btnCopy").addEventListener("click",copySummary);
 $("btnReport").addEventListener("click",downloadReport);
+$("btnPpt").addEventListener("click",exportPpt);
 $("btnLock").addEventListener("click",()=>{ const st=groupStats(S.filtered,S.groupBy);
   const groups=orderKeys("div",[...st.groups.keys()]).map(k=>{ const b=st.groups.get(k); return {k,pl:pctN(b.un,b.n)||0,pd:Math.max(0,Math.min(100,pctN(b.ud,b.d)||0)),ul:b.un,n:b.n}; });
   lockN++; S.locks.push({id:lockN,color:COLORS[(lockN-1)%COLORS.length],name:"#"+lockN+" "+ruleLabel(),band:ruleLabel(),filters:filterLabel(),scope:S.scope,thr:S.thr,t:st.tot,groups,dim:DIMS[S.groupBy].label});
