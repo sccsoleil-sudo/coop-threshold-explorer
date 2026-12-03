@@ -251,6 +251,19 @@ td.ax{color:var(--mute);font-size:12px;text-align:left;white-space:normal}
 #matrix td:first-child{min-width:220px}
 #matrix tr.cat td:first-child,#matrix tr.br td:first-child{white-space:nowrap}
 #matrix tr.br.clk td:first-child{cursor:pointer}
+/* cross view: sticky first column, all-columns toggle, full-screen */
+#matrix td:first-child,#matrix th:first-child{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)}
+#matrix thead th:first-child{background:var(--blueS);z-index:3}
+#matrix thead th{z-index:2}
+#matrix tr.cat td:first-child{background:var(--blueS)}
+#matrix tr.tot td:first-child{background:var(--panel)}
+.mxbtns{display:flex;gap:8px;align-items:center}
+.btn.on{background:var(--accS);border-color:var(--accf);color:var(--acc)}
+#cross .scroll{max-height:75vh;overflow:auto}
+#cross.full{position:fixed;inset:0;z-index:300;border-radius:0;border:0;margin:0;display:flex;flex-direction:column;overflow:hidden}
+#cross.full .scroll{flex:1;max-height:none}
+#cross.full .sec-h{margin-bottom:10px}
+body.mxfull{overflow:hidden}
 #matrix tr.br.clk td:first-child::before{content:"▾ ";color:var(--mute)}
 #matrix tr.br.clk.fold td:first-child::before{content:"▸ "}
 #matrix tr.a3 td:first-child{padding-left:46px;color:var(--mute)}
@@ -410,6 +423,8 @@ td.ax{color:var(--mute);font-size:12px;text-align:left;white-space:normal}
             <span id="mxMWrap"><label for="mxM">Show</label> <select id="mxM">
               <option value="pl">% lines in band</option><option value="pd">% $ in band</option><option value="ud">$ in band</option><option value="ul">Lines in band</option><option value="d">Net $ total</option>
             </select></span>
+            <span class="mxbtns"><button class="btn sm" id="mxAll" type="button" aria-pressed="false">All columns</button>
+            <button class="btn sm" id="mxFull" type="button" aria-pressed="false" title="Open the cross view full screen (Esc to close)"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Expand</span></button></span>
           </div>
         </div>
         <div class="scroll"><table class="mx" id="matrix"></table></div>
@@ -476,11 +491,11 @@ const COLORS = ["#2649B2","#B55CE6","#C98A2C","#1E8B7B","#C0392B","#5B8DEF","#8B
 /* ---------- State ---------- */
 const S = {rows:[], headers:[], data:[], name:"", sample:false, mode:"under", thr:500, min:0, scope:"single",
   groupBy:"div", per:{}, exNeg:false, f:Object.fromEntries(FACETS.map(k=>[k,new Set()])),
-  xMax:1000, mxL:"2", mxC:"reason", collapsed:new Set(), bcollapsed:new Set(), mxM:"pl", sort:{k:"d",dir:-1}, barsAll:false, locks:[], filtered:[], curve:null};
+  xMax:1000, mxL:"2", mxC:"reason", collapsed:new Set(), bcollapsed:new Set(), mxM:"pl", mxAll:false, sort:{k:"d",dir:-1}, barsAll:false, locks:[], filtered:[], curve:null};
 try { const saved = JSON.parse(localStorage.getItem("coopThrPrefs-v2")||"{}");
-  for (const k of ["mode","thr","min","mxL","mxC","mxM","exNeg"]) if (saved[k] !== undefined) S[k] = saved[k]; } catch(e) {}
+  for (const k of ["mode","thr","min","mxL","mxC","mxM","mxAll","exNeg"]) if (saved[k] !== undefined) S[k] = saved[k]; } catch(e) {}
 if (!["sum","reason","axe","period","cust"].includes(S.mxC)) S.mxC="reason"; if (!["1","2","3"].includes(String(S.mxL))) S.mxL="2";
-function savePrefs(){ try{ localStorage.setItem("coopThrPrefs-v2", JSON.stringify({mode:S.mode,thr:S.thr,min:S.min,mxL:S.mxL,mxC:S.mxC,mxM:S.mxM,exNeg:S.exNeg})); }catch(e){} }
+function savePrefs(){ try{ localStorage.setItem("coopThrPrefs-v2", JSON.stringify({mode:S.mode,thr:S.thr,min:S.min,mxL:S.mxL,mxC:S.mxC,mxM:S.mxM,mxAll:S.mxAll,exNeg:S.exNeg})); }catch(e){} }
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -802,7 +817,7 @@ function renderMatrix(){
   for (const r of S.filtered){ const ck=sum?null:r[C]; put(root,r,ck);
     if (!sum){ if (!colTot.has(ck)) colTot.set(ck,blank()); add(colTot.get(ck),r); }
     let nd=root; for (const key of [r.div, r.brand, r.axe]){ if (!nd.kids.has(key)) nd.kids.set(key,node()); nd=nd.kids.get(key); put(nd,r,ck); } }
-  const CK = sum ? [] : orderKeys(C,[...colTot.keys()],k=>colTot.get(k).d).slice(0,14);
+  const CK = sum ? [] : orderKeys(C,[...colTot.keys()],k=>colTot.get(k).d).slice(0,S.mxAll?Infinity:14);
   const val=b=>{ if (!b||!b.n) return null; switch(S.mxM){ case "pl":return pctN(b.un,b.n); case "pd":return pctN(b.ud,b.d); case "ud":return b.ud; case "ul":return b.un; default:return b.d; } };
   const fmt=b=>{ const v=val(b); if (v==null) return ""; if (S.mxM==="pl") return pctS(b.un,b.n); if (S.mxM==="pd") return pctS(b.ud,b.d); if (S.mxM==="ul") return fmtInt(v); return money(v); };
   const isPct=S.mxM==="pl"||S.mxM==="pd";
@@ -825,7 +840,10 @@ function renderMatrix(){
   const head=sum?["Threshold","Lines","Lines in band",'<span>% lines</span>',"Net $","$ in band",'<span>% $</span>',"Avg in band"].map((h,i)=>`<th${i===3||i===6?' class="pc"':""}>${h}</th>`).join("")
     : CK.map(k=>`<th>${esc(C==="axe"?axName(k):k)}</th>`).join("")+"<th>Total</th>";
   $("matrix").innerHTML=`<thead><tr><th>${first}${sum?"":" \\ "+esc(DIMS[C].label)}</th>${head}</tr></thead><tbody>${body}</tbody>`;
-  $("mxNote").textContent=(!sum&&colTot.size>CK.length?"Showing the first "+CK.length+" of "+colTot.size+" columns; totals include everything. ":"")+(!sum&&isPct?"Faded cells have fewer than 5 lines.":"");
+  const many=!sum&&colTot.size>14; $("mxAll").classList.toggle("hidden",!many);
+  $("mxAll").classList.toggle("on",S.mxAll); $("mxAll").setAttribute("aria-pressed",String(S.mxAll));
+  $("mxAll").textContent=S.mxAll?"Top 14 columns":"All "+colTot.size+" columns";
+  $("mxNote").textContent=(!sum&&colTot.size>CK.length?"Showing the first "+CK.length+" of "+colTot.size+" columns (click All columns to see every one); totals include everything. ":"")+(many&&S.mxAll?"Showing all "+colTot.size+" columns; scroll sideways or use Expand for a bigger view. ":"")+(!sum&&isPct?"Faded cells have fewer than 5 lines.":"");
 }
 function renderPer(){
   const on=S.scope==="per"; $("perWrap").classList.toggle("hidden",!on);
@@ -982,6 +1000,12 @@ $("exNeg").addEventListener("change",e=>{ S.exNeg=e.target.checked; refreshAll()
 $("mxL").addEventListener("change",e=>{ S.mxL=e.target.value; renderMatrix(); savePrefs(); });
 $("mxC").addEventListener("change",e=>{ S.mxC=e.target.value; refreshThr(); });
 $("mxM").addEventListener("change",e=>{ S.mxM=e.target.value; refreshThr(); });
+$("mxAll").addEventListener("click",()=>{ S.mxAll=!S.mxAll; refreshThr(); });
+function setMxFull(on){ const c=$("cross"); c.classList.toggle("full",on); document.body.classList.toggle("mxfull",on);
+  $("mxFull").classList.toggle("on",on); $("mxFull").setAttribute("aria-pressed",String(on)); $("mxFull").querySelector("span").textContent=on?"Close full screen":"Expand";
+  if (!on) c.scrollIntoView({block:"start"}); }
+$("mxFull").addEventListener("click",()=>setMxFull(!$("cross").classList.contains("full")));
+document.addEventListener("keydown",e=>{ if (e.key==="Escape"&&$("cross").classList.contains("full")) setMxFull(false); });
 $("railTog").addEventListener("click",()=>{ const o=$("rail").classList.toggle("open"); $("railTog").setAttribute("aria-expanded",String(o)); });
 $("btnReset2").addEventListener("click",()=>$("btnReset").click());
 $("btnLock2").addEventListener("click",()=>$("btnLock").click());
