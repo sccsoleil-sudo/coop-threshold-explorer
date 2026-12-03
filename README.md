@@ -2,7 +2,7 @@
 
 Browser-only tool for choosing auto credit / write-off thresholds on **COOP deductions**, by **Division → Brand → Axe**, client and type of deduction.
 
-Live site (after GitHub Pages is enabled): `https://sccsoleil-sudo.github.io/coop-threshold-explorer/`
+Live site: `https://sccsoleil-sudo.github.io/coop-threshold-explorer/`
 
 ## What it does
 
@@ -18,6 +18,8 @@ Live site (after GitHub Pages is enabled): `https://sccsoleil-sudo.github.io/coo
 - Cross view: Division › Brand › Axe against Type of deduction, Axe, Period, Client, or a summary (threshold, lines, $).
 - Brands by division reference with Item Text codes and unidentified lines per division.
 - Download lines in band (.xlsx, with Div / Brand / Axe / Type of deduction / Threshold used added) or copy a summary.
+- **Load from SharePoint**: sign in with Microsoft and the tool picks the newest file starting with "COOP data" in a SharePoint folder, then loads it. Set the folder link and Application (client) ID once under *SharePoint settings*.
+- **Saved in this browser**: the last file, filters, per-division cutoffs and locked scenarios stay in this browser (IndexedDB) until you click *Forget saved data*. Untick *Remember the file in this browser* to turn this off.
 
 ## Rules
 
@@ -29,3 +31,14 @@ Live site (after GitHub Pages is enabled): `https://sccsoleil-sudo.github.io/coo
 ## Run
 
 Open `index.html` in a modern browser, or use the GitHub Pages site. Needs internet only for the SheetJS library (cdnjs) and the Inter font.
+
+## SharePoint setup (one time, usually IT)
+
+Register the page in Microsoft Entra ID:
+
+1. App registrations → New registration → name it e.g. *COOP Threshold Explorer*, accounts in this organizational directory only.
+2. Platform **Single-page application**, redirect URI `https://sccsoleil-sudo.github.io/coop-threshold-explorer/`.
+3. API permissions → Microsoft Graph → Delegated → **Files.Read.All**.
+4. Copy the **Application (client) ID** (and Directory (tenant) ID) into *SharePoint settings* in the tool.
+
+The tool only reads files the signed-in user can already open. Sign-in uses OAuth 2.0 authorization code with PKCE; the access token stays in this browser tab's session storage.

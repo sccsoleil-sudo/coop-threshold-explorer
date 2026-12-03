@@ -71,6 +71,15 @@ section{margin-top:20px}
 .drop b{font-size:17px}
 .status{margin-top:10px;font-size:14px;min-height:1.5em}
 .status.err{color:#c0392b}
+.landrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.savedtag{font-size:12px;background:rgba(255,255,255,.16);border-radius:999px;padding:3px 10px;white-space:nowrap}
+#btnForget,#btnSPReload{background:transparent!important;color:#fff!important;border:1px solid rgba(255,255,255,.5)!important}
+.sp{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.sp .btn svg{width:16px;height:16px}
+.spset{margin-top:10px}
+.spgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:10px 0}
+.spgrid label{font-size:12px;font-weight:600;color:var(--mute);display:flex;flex-direction:column;gap:4px}
+.spgrid input{min-height:38px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:14px;color:var(--ink);font-weight:400}
 .prev{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:16px;box-shadow:var(--shadow)}
 .prev-h{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:650;color:var(--mute)}
 .ppill{background:var(--accS);color:var(--acc);border-radius:999px;padding:4px 12px;font-weight:700;font-size:14px}
@@ -273,7 +282,7 @@ td.ax{color:var(--mute);font-size:12px;text-align:left;white-space:normal}
         <p>Division → Brand → Axe, by client and type of deduction: what share of COOP lines and dollars sits at or under each division's cutoff.</p>
       </div>
     </div>
-    <div id="fileBar" class="pill hidden"><span><b id="fileName"></b> <span id="fileInfo"></span></span><button id="btnNew">Load another file</button></div>
+    <div id="fileBar" class="pill hidden"><span><b id="fileName"></b> <span id="fileInfo"></span></span><span id="savedTag" class="savedtag hidden" title="This file is kept in this browser on this computer until you click Forget saved data">Saved in this browser</span><button id="btnForget" class="hidden" title="Remove the saved file and settings from this browser">Forget saved data</button><button id="btnSPReload" class="hidden" title="Fetch the newest COOP data file from SharePoint again">Reload from SharePoint</button><button id="btnNew">Load another file</button></div>
   </div>
 </header>
 <nav class="secbar hidden" id="secbar" aria-label="Sections"><div class="wrap">
@@ -295,8 +304,23 @@ td.ax{color:var(--mute);font-size:12px;text-align:left;white-space:normal}
       <span class="note">.xlsx, .xls or .csv · needs Amount and Business Area; uses Item Text, Customer, Customer Name, Reason Code and Journal Entry Date when present</span>
     </div>
     <input id="file" type="file" accept=".xlsx,.xls,.csv" hidden>
+    <div class="sp">
+      <button class="btn pri" id="btnSP" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8.5" height="8.5" fill="#f25022"/><rect x="12.5" y="3" width="8.5" height="8.5" fill="#7fba00"/><rect x="3" y="12.5" width="8.5" height="8.5" fill="#00a4ef"/><rect x="12.5" y="12.5" width="8.5" height="8.5" fill="#ffb900"/></svg><span id="btnSPText">Load “COOP data” from SharePoint</span></button>
+      <span class="note" id="spHint"></span>
+    </div>
+    <details class="spset" id="spSettings"><summary>SharePoint settings</summary>
+      <div class="spgrid">
+        <label>SharePoint folder link <input id="spLink" type="url" placeholder="https://loreal.sharepoint.com/:f:/s/…  (Copy link on the folder)"></label>
+        <label>File name to look for <input id="spName" type="text" placeholder="COOP data"></label>
+        <label>Application (client) ID <input id="spClient" type="text" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></label>
+        <label>Tenant <input id="spTenant" type="text" placeholder="organizations"></label>
+      </div>
+      <p class="note">The tool signs you in with your Microsoft account, opens the folder link, picks the newest file whose name starts with the file name above (.xlsx, .xlsm, .xls or .csv) and loads it. It only reads files you already have access to. The Application ID comes from registering this page in Microsoft Entra ID (one time, usually IT): platform “Single-page application”, redirect URI <code id="spRedirect"></code>, delegated permission <b>Files.Read.All</b>.</p>
+      <div class="landrow"><button class="btn sm" id="spSave" type="button">Save settings</button><button class="btn sm" id="spSignOut" type="button">Sign out of Microsoft here</button></div>
+    </details>
     <div class="status" id="status"></div>
-    <button class="btn" id="btnSample">Try it with sample data</button>
+    <label class="toggle" style="margin-top:12px"><input type="checkbox" id="remember" checked> Remember the file in this browser, so it is still here next visit (until you click “Forget saved data”)</label>
+    <div class="landrow"><button class="btn" id="btnSample">Try it with sample data</button><button class="btn hidden" id="btnForget2">Forget saved data</button></div>
   </div>
   <div class="prev" aria-hidden="true">
     <div class="prev-h"><span>Preview</span><span class="ppill">Cutoff ≤ $500</span></div>
@@ -525,7 +549,9 @@ function enrich(o){
 
 function parseWorkbook(wb){
   const sn = wb.SheetNames.includes("SAPUI5 Export") ? "SAPUI5 Export" : wb.SheetNames[0];
-  const data = XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, defval:null, raw:true});
+  return parseData(XLSX.utils.sheet_to_json(wb.Sheets[sn], {header:1, defval:null, raw:true}), sn);
+}
+function parseData(data, sn){
   if (!data.length) throw new Error("The sheet is empty.");
   let hr = 0; // header row: first row within 10 that mentions amount
   for (let r=0;r<Math.min(10,data.length);r++) if ((data[r]||[]).some(c=>/amount|subi/i.test(String(c??"")))) { hr=r; break; }
@@ -576,17 +602,148 @@ function sampleData(){
 
 /* ---------- Loading ---------- */
 function setStatus(m,err){ const s=$("status"); s.textContent=m; s.classList.toggle("err",!!err); }
+/* ---------- Saved in this browser (IndexedDB) ---------- */
+const IDB_NAME="coop-threshold-explorer", IDB_STORE="kv";
+function idbOpen(){ return new Promise((res,rej)=>{ try{ const r=indexedDB.open(IDB_NAME,1); r.onupgradeneeded=()=>r.result.createObjectStore(IDB_STORE); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }catch(e){ rej(e); } }); }
+async function idbDo(mode, fn){ const db=await idbOpen(); return new Promise((res,rej)=>{ const tx=db.transaction(IDB_STORE,mode), st=tx.objectStore(IDB_STORE); const out=fn(st); tx.oncomplete=()=>{ db.close(); res(out&&out.result); }; tx.onerror=tx.onabort=()=>{ db.close(); rej(tx.error); }; }); }
+const idbGet=k=>idbDo("readonly",st=>st.get(k)), idbPut=(k,v)=>idbDo("readwrite",st=>{ st.put(v,k); }), idbClear=()=>idbDo("readwrite",st=>{ st.clear(); });
+let persistOn=false, uiTimer=0, lockN=0;
+function rememberOn(){ return $("remember").checked; }
+try{ const r=localStorage.getItem("coopRemember"); if (r!==null) $("remember").checked = r==="1"; }catch(e){}
+function uiState(){ return {f:Object.fromEntries(FACETS.map(k=>[k,[...S.f[k]]])), per:S.per, scope:S.scope, exNeg:S.exNeg, locks:S.locks, lockN}; }
+function saveUi(){ if (!persistOn) return; clearTimeout(uiTimer); uiTimer=setTimeout(()=>{ idbPut("ui",uiState()).catch(()=>{}); },400); }
+async function saveData(data, name, savedAt, source){
+  try{ await idbPut("data",{v:1, name, savedAt, data, source:source||"file"}); await idbPut("ui",uiState()); persistOn=true; showSaved(true, savedAt); }
+  catch(e){ persistOn=false; showSaved(false); toast("Couldn’t keep this file in the browser (too large or storage is off). It still works for this visit."); }
+}
+function showSaved(on, at){ $("savedTag").classList.toggle("hidden",!on); $("btnForget").classList.toggle("hidden",!on); $("btnForget2").classList.toggle("hidden",!on);
+  if (on && at){ const d=new Date(at); $("savedTag").textContent="Saved in this browser · "+d.toLocaleDateString(undefined,{month:"short",day:"numeric"})+" "+d.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"}); } }
+async function forgetSaved(){
+  persistOn=false; clearTimeout(uiTimer);
+  try{ await idbClear(); }catch(e){}
+  showSaved(false);
+  $("app").classList.add("hidden"); $("fileBar").classList.add("hidden"); $("secbar").classList.add("hidden"); $("loadPanel").classList.remove("hidden");
+  Object.assign(S,{rows:[],data:[],filtered:[],locks:[]}); setStatus("Saved data removed from this browser.");
+}
+async function restoreSaved(){
+  let rec=null; try{ rec=await idbGet("data"); }catch(e){ return; }
+  if (!rec||!rec.data) return;
+  showSaved(true, rec.savedAt);
+  if (!rememberOn()) return;
+  try{
+    const res=parseData(rec.data);
+    let ui=null; try{ ui=await idbGet("ui"); }catch(e){}
+    start(res, rec.name, false, ui);
+    $("fileInfo").textContent += " · restored";
+    $("btnSPReload").classList.toggle("hidden", rec.source!=="sharepoint");
+    persistOn=true;
+  }catch(e){ setStatus("A saved file was found but could not be read: "+(e.message||e), true); }
+}
+
+async function loadBuffer(buf, name, source){
+  if (typeof XLSX==="undefined") throw new Error("The Excel reader did not load. Check the network and reload the page.");
+  const wb=XLSX.read(buf,{type:"array",cellDates:true});
+  const res=parseWorkbook(wb);
+  start(res, name, false);
+  $("btnSPReload").classList.toggle("hidden", source!=="sharepoint");
+  if (rememberOn()) await saveData(res.data, name, Date.now(), source); else { persistOn=false; idbClear().catch(()=>{}); showSaved(false); }
+}
 async function loadFile(file){
   setStatus("Reading "+file.name+" ("+fmtExact(file.size/1024)+" KB)…");
-  try{ const buf=await file.arrayBuffer();
-    if (typeof XLSX==="undefined") throw new Error("The Excel reader did not load. Check the network and reload the page.");
-    const wb=XLSX.read(buf,{type:"array",cellDates:true});
-    start(parseWorkbook(wb), file.name, false);
-  }catch(e){ setStatus(e.message||String(e), true); }
+  try{ await loadBuffer(await file.arrayBuffer(), file.name, "file"); }catch(e){ setStatus(e.message||String(e), true); }
 }
-function start(res, name, sample){
+
+/* ---------- SharePoint (Microsoft sign-in + Graph; works on the GitHub Pages site) ---------- */
+const SP_DEFAULTS = {link:"", name:"COOP data", clientId:"", tenant:"organizations"};
+const SP_SCOPE = "Files.Read.All offline_access openid profile";
+const spRedirect = () => location.origin + location.pathname;
+function spCfg(){ let c={}; try{ c=JSON.parse(localStorage.getItem("coopSP")||"{}"); }catch(e){} return {...SP_DEFAULTS, ...Object.fromEntries(Object.entries(c).filter(([,v])=>v))}; }
+function spFill(){ const c=spCfg(); $("spLink").value=c.link; $("spName").value=c.name; $("spClient").value=c.clientId; $("spTenant").value=c.tenant; $("spRedirect").textContent=spRedirect(); spHint(); }
+function spHint(){ const c=spCfg(), ready=c.link&&c.clientId;
+  $("spHint").textContent = inClaude ? "Works on the GitHub Pages site (Microsoft sign-in can’t open inside Claude)." : ready ? "Looks for the newest “"+c.name+"” in your SharePoint folder." : "Set it up once in SharePoint settings below.";
+  if (!ready && !inClaude) $("spSettings").open = true; }
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const rnd = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
+function spToken(){ try{ const t=JSON.parse(sessionStorage.getItem("coopSPtok")||"null"); if (t && t.exp>Date.now()+60000) return t; }catch(e){} return null; }
+async function spLogin(){
+  const c=spCfg(); const verifier=rnd(48), state=rnd(16);
+  const challenge=b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  sessionStorage.setItem("coopSPpkce", JSON.stringify({verifier, state}));
+  const q=new URLSearchParams({client_id:c.clientId, response_type:"code", redirect_uri:spRedirect(), response_mode:"query", scope:SP_SCOPE, code_challenge:challenge, code_challenge_method:"S256", state});
+  location.href="https://login.microsoftonline.com/"+encodeURIComponent(c.tenant||"organizations")+"/oauth2/v2.0/authorize?"+q;
+}
+async function spTokenRequest(body){
+  const c=spCfg();
+  const r=await fetch("https://login.microsoftonline.com/"+encodeURIComponent(c.tenant||"organizations")+"/oauth2/v2.0/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:c.clientId, scope:SP_SCOPE, ...body})});
+  const j=await r.json(); if (!r.ok) throw new Error("Microsoft sign-in failed: "+(j.error_description||j.error||r.status));
+  const t={at:j.access_token, rt:j.refresh_token||"", exp:Date.now()+(j.expires_in||3600)*1000}; sessionStorage.setItem("coopSPtok",JSON.stringify(t)); return t;
+}
+async function spEnsureToken(){
+  let t=spToken(); if (t) return t.at;
+  try{ const old=JSON.parse(sessionStorage.getItem("coopSPtok")||"null"); if (old&&old.rt){ t=await spTokenRequest({grant_type:"refresh_token", refresh_token:old.rt}); return t.at; } }catch(e){}
+  sessionStorage.setItem("coopSPauto","1"); await spLogin(); return null;
+}
+async function graph(path, at){
+  const r=await fetch(path.startsWith("http")?path:"https://graph.microsoft.com/v1.0"+path,{headers:{Authorization:"Bearer "+at}});
+  if (r.status===401){ sessionStorage.removeItem("coopSPtok"); throw Object.assign(new Error("Your Microsoft sign-in expired. Click the SharePoint button again."),{code:401}); }
+  if (r.status===403) throw new Error("Microsoft says you don’t have access to that SharePoint folder (or the app lacks Files.Read.All).");
+  if (r.status===404) throw new Error("SharePoint couldn’t find that folder link. Use “Copy link” on the folder and paste it in SharePoint settings.");
+  if (!r.ok) throw new Error("SharePoint request failed ("+r.status+").");
+  return r.json();
+}
+const spNorm = s => String(s||"").toLowerCase().replace(/[_\-.]+/g," ").replace(/\s+/g," ").trim();
+const spOkExt = n => /\.(xlsx|xlsm|xls|csv)$/i.test(n);
+async function spLoad(){
+  const c=spCfg();
+  if (inClaude){ setStatus("Loading from SharePoint works on the GitHub Pages site: https://sccsoleil-sudo.github.io/coop-threshold-explorer/", true); return; }
+  if (!c.link||!c.clientId){ $("spSettings").open=true; setStatus("Add the SharePoint folder link and the Application (client) ID in SharePoint settings first.", true); return; }
+  try{
+    setStatus("Signing in with Microsoft…");
+    const at=await spEnsureToken(); if (!at) return; /* redirected to sign in */
+    setStatus("Looking for “"+c.name+"” in SharePoint…");
+    const shareId="u!"+b64url(new TextEncoder().encode(c.link));
+    const root=await graph("/shares/"+shareId+"/driveItem", at);
+    let item=null;
+    if (root.file){ item=root; }
+    else {
+      const driveId=root.parentReference&&root.parentReference.driveId;
+      const want=spNorm(c.name);
+      const pick=list=>list.filter(x=>x.file&&spOkExt(x.name)&&spNorm(x.name).startsWith(want)).sort((a,b)=>String(b.lastModifiedDateTime).localeCompare(String(a.lastModifiedDateTime)))[0];
+      let kids=[], next="/drives/"+driveId+"/items/"+root.id+"/children?$top=200";
+      while (next && kids.length<2000){ const j=await graph(next, at); kids=kids.concat(j.value||[]); next=j["@odata.nextLink"]||null; }
+      item=pick(kids);
+      if (!item){ const j=await graph("/drives/"+driveId+"/items/"+root.id+"/search(q='"+encodeURIComponent(c.name.replace(/'/g,"''"))+"')", at); item=pick(j.value||[]); }
+      if (!item) throw new Error("No file starting with “"+c.name+"” (.xlsx, .xlsm, .xls or .csv) was found in that SharePoint folder.");
+    }
+    const meta=item["@microsoft.graph.downloadUrl"] ? item : await graph("/drives/"+item.parentReference.driveId+"/items/"+item.id, at);
+    const when=meta.lastModifiedDateTime?new Date(meta.lastModifiedDateTime):null;
+    setStatus("Downloading "+meta.name+(when?" (updated "+when.toLocaleString()+")":"")+"…");
+    let r=null; try{ r=await fetch(meta["@microsoft.graph.downloadUrl"]); }catch(e){ r=null; }
+    if (!r||!r.ok) r=await fetch("https://graph.microsoft.com/v1.0/drives/"+meta.parentReference.driveId+"/items/"+meta.id+"/content",{headers:{Authorization:"Bearer "+at}});
+    if (!r.ok) throw new Error("Download failed ("+r.status+").");
+    await loadBuffer(await r.arrayBuffer(), meta.name, "sharepoint");
+    $("fileInfo").textContent += " · from SharePoint"+(when?", updated "+when.toLocaleDateString(undefined,{month:"short",day:"numeric"}):"");
+  }catch(e){ $("loadPanel").classList.contains("hidden") ? toast(e.message||String(e)) : setStatus(e.message||String(e), true); }
+}
+async function spHandleRedirect(){
+  const q=new URLSearchParams(location.search);
+  if (!q.has("code") && !q.has("error")) return false;
+  history.replaceState(null,"",spRedirect());
+  if (q.has("error")){ setStatus("Microsoft sign-in was not completed: "+(q.get("error_description")||q.get("error")), true); return true; }
+  let p={}; try{ p=JSON.parse(sessionStorage.getItem("coopSPpkce")||"{}"); }catch(e){}
+  sessionStorage.removeItem("coopSPpkce");
+  if (!p.verifier || p.state!==q.get("state")){ setStatus("Microsoft sign-in could not be verified. Please try again.", true); return true; }
+  try{ setStatus("Finishing Microsoft sign-in…"); await spTokenRequest({grant_type:"authorization_code", code:q.get("code"), redirect_uri:spRedirect(), code_verifier:p.verifier});
+    if (sessionStorage.getItem("coopSPauto")){ sessionStorage.removeItem("coopSPauto"); await spLoad(); } else setStatus("Signed in with Microsoft.");
+  }catch(e){ setStatus(e.message||String(e), true); }
+  return true;
+}
+function start(res, name, sample, ui){
   Object.assign(S,{rows:res.rows, headers:res.headers, data:res.data, name, sample, locks:[], per:{}});
   for (const k of FACETS) S.f[k].clear();
+  if (sample){ persistOn=false; $("savedTag").classList.add("hidden"); $("btnForget").classList.add("hidden"); $("btnSPReload").classList.add("hidden"); }
+  if (ui){ for (const k of FACETS) for (const v of (ui.f&&ui.f[k])||[]) S.f[k].add(v);
+    S.per=ui.per||{}; S.scope=ui.scope||"single"; S.exNeg=!!ui.exNeg; S.locks=Array.isArray(ui.locks)?ui.locks:[]; lockN=ui.lockN||S.locks.length; }
   $("loadPanel").classList.add("hidden"); $("app").classList.remove("hidden"); $("fileBar").classList.remove("hidden"); $("secbar").classList.remove("hidden");
   $("fileName").textContent = name; $("fileInfo").textContent = "· "+fmtInt(res.rows.length)+" lines"+(res.skipped?" · "+fmtInt(res.skipped)+" skipped (blank Business Area)":"");
   $("sampleNote").classList.toggle("hidden",!sample);
@@ -820,7 +977,7 @@ function refreshThr(){ cancelAnimationFrame(rafT); rafT=requestAnimationFrame(()
   $("bigThr").textContent = S.scope==="per" ? "Per "+DIMS[S.groupBy].label.toLowerCase() : moneyFull(S.thr);
   $("bigThr").classList.toggle("small",S.scope==="per"); paintHist();
   const lo=bandMin(); $("ruleTxt").textContent = S.scope==="per" ? ruleLabel() : (lo>0 ? moneyFull(lo)+" ≤ Amount ≤ "+moneyFull(S.thr) : "0 < Amount ≤ "+moneyFull(S.thr));
-  renderKpis(st); renderFinding(st); renderCurves(); renderDivMarks(); renderBars(st); renderMatrix(); renderGaps(); renderLocks(); savePrefs(); }); }
+  renderKpis(st); renderFinding(st); renderCurves(); renderDivMarks(); renderBars(st); renderMatrix(); renderGaps(); renderLocks(); savePrefs(); saveUi(); }); }
 function syncControls(){
   document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("on",b.dataset.mode===S.mode));
   document.querySelectorAll("[data-scope]").forEach(b=>b.classList.toggle("on",b.dataset.scope===S.scope));
@@ -894,6 +1051,14 @@ fi.addEventListener("change",()=>{ if (fi.files[0]) loadFile(fi.files[0]); fi.va
 ["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{ e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop",e=>{ const f=e.dataTransfer.files[0]; if (f) loadFile(f); });
 $("btnSample").addEventListener("click",()=>{ if (typeof XLSX==="undefined"){ setStatus("The Excel library did not load.",true); return; } start(sampleData(),"Sample data (synthetic)",true); });
+$("btnForget").addEventListener("click",forgetSaved);
+$("btnSP").addEventListener("click",spLoad);
+$("btnSPReload").addEventListener("click",spLoad);
+$("spSave").addEventListener("click",()=>{ const c={link:$("spLink").value.trim(), name:$("spName").value.trim()||"COOP data", clientId:$("spClient").value.trim(), tenant:$("spTenant").value.trim()||"organizations"};
+  try{ localStorage.setItem("coopSP",JSON.stringify(c)); }catch(e){} spHint(); toast("SharePoint settings saved in this browser."); });
+$("spSignOut").addEventListener("click",()=>{ sessionStorage.removeItem("coopSPtok"); toast("Signed out of Microsoft in this tool."); });
+$("btnForget2").addEventListener("click",forgetSaved);
+$("remember").addEventListener("change",e=>{ try{ localStorage.setItem("coopRemember",e.target.checked?"1":"0"); }catch(x){} });
 $("btnNew").addEventListener("click",()=>{ $("app").classList.add("hidden"); $("fileBar").classList.add("hidden"); $("secbar").classList.add("hidden"); $("loadPanel").classList.remove("hidden"); setStatus(""); });
 
 document.addEventListener("click",e=>{
@@ -936,11 +1101,12 @@ $("btnReset").addEventListener("click",()=>{ for (const k of FACETS) S.f[k].clea
 $("btnClearLocks").addEventListener("click",()=>{ S.locks=[]; refreshThr(); });
 $("btnExport").addEventListener("click",exportLines);
 $("btnCopy").addEventListener("click",copySummary);
-let lockN=0;
 $("btnLock").addEventListener("click",()=>{ const st=groupStats(S.filtered,S.groupBy);
   const groups=orderKeys("div",[...st.groups.keys()]).map(k=>{ const b=st.groups.get(k); return {k,pl:pctN(b.un,b.n)||0,pd:Math.max(0,Math.min(100,pctN(b.ud,b.d)||0)),ul:b.un,n:b.n}; });
   lockN++; S.locks.push({id:lockN,color:COLORS[(lockN-1)%COLORS.length],name:"#"+lockN+" "+ruleLabel(),band:ruleLabel(),filters:filterLabel(),scope:S.scope,thr:S.thr,t:st.tot,groups,dim:DIMS[S.groupBy].label});
   refreshThr(); toast("Locked scenario #"+lockN); });
+spFill();
+spHandleRedirect().then(handled=>{ if (!handled || $("app").classList.contains("hidden")) restoreSaved(); });
 }
 </script>
 </body>
