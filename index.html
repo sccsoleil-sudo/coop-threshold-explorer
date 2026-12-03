@@ -393,6 +393,7 @@ body.mxfull{overflow:hidden}
           <div>
             <div class="kpis" id="kpis"></div>
             <p class="finding" id="finding"></p>
+            <p class="note hidden" id="ccsNote"></p>
             <div class="actions">
               <button class="btn pri" id="btnLock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Lock this scenario</button>
               <button class="btn" id="btnExport"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Lines in band (.xlsx)</button>
@@ -447,7 +448,7 @@ body.mxfull{overflow:hidden}
 
       <section class="card" id="clearing" style="margin-top:0">
         <div class="sec-h">
-          <div><h2>Clearing days</h2><p class="note">Days to clear = Clearing Date − Journal Entry Date, for cleared lines only (open lines are left out). The filters on the left apply; Period is the posting month. The threshold is the one set on the Threshold explorer tab.</p></div>
+          <div><h2>Clearing days</h2><p class="note">Days to clear = Clearing Date − Journal Entry Date, for cleared lines only (open lines are left out). The filters on the left apply; Period is the posting month. The threshold is the one set on the Threshold explorer tab. Lines with “CCS” in Reference are counted here, though the Threshold explorer leaves them out.</p></div>
           <div class="ctrls"><label for="clrRows">Rows</label><select id="clrRows"><option value="div">Division</option><option value="reason">Type of deduction</option><option value="cust">Client</option><option value="brand">Division › Brand</option></select></div>
         </div>
         <div id="clrEmpty" class="empty hidden">This file has no Clearing Date column, so clearing days can't be worked out. Load a cleared-items export that has Journal Entry Date and Clearing Date (the pending COOP export only has open lines).</div>
@@ -571,7 +572,7 @@ function enrich(o){
   const cust = nm ? shortName(nm) : (id || "(unknown)");
   const rc = String(o.reason??"").trim().toUpperCase();
   return {amount:o.amount, div, brand:m.brand, axe:m.axe, acro, cust, custId:id,
-    reason: REASON_LABEL[rc] || rc || "(blank)", period:o.period, jd:o.jd??null, cd:o.cd??null, i:o.i};
+    reason: REASON_LABEL[rc] || rc || "(blank)", period:o.period, jd:o.jd??null, cd:o.cd??null, ccs:!!o.ccs, i:o.i};
 }
 
 function parseWorkbook(wb){
@@ -591,7 +592,8 @@ function parseData(data, sn){
     custName: findCol(H,["Customer Name","Name"],["customer name"]),
     reason: findCol(H,["Reason Code","RC"],["reason"]),
     date: findCol(H,["Journal Entry Date","Posting Date","Document Date","Baseline Date"],["entry date","posting date"]),
-    clr: findCol(H,["Clearing Date","Clearing date","Clearing"],["clearing date"])};
+    clr: findCol(H,["Clearing Date","Clearing date","Clearing"],["clearing date"]),
+    ref: findCol(H,["Reference"],[])};
   if (c.amount<0) throw new Error("Could not find an Amount column (Amount (CoCode Crcy), SUBI $ or Amount).");
   if (c.ba<0) throw new Error("Could not find the Business Area column, which gives the division.");
   const rows=[]; let skipped=0;
@@ -600,7 +602,7 @@ function parseData(data, sn){
     const ba = row[c.ba]; if (String(ba??"").trim()===""){ skipped++; continue; }
     rows.push(enrich({amount, ba, text:c.text>=0?row[c.text]:"", custId:c.custId>=0?row[c.custId]:"",
       custName:c.custName>=0?row[c.custName]:"", reason:c.reason>=0?row[c.reason]:"",
-      period:c.date>=0?period(row[c.date]):"(no date)", jd:c.date>=0?dayNum(row[c.date]):null, cd:c.clr>=0?dayNum(row[c.clr]):null, i:r})); }
+      period:c.date>=0?period(row[c.date]):"(no date)", jd:c.date>=0?dayNum(row[c.date]):null, cd:c.clr>=0?dayNum(row[c.clr]):null, ccs:c.ref>=0&&/ccs/i.test(String(row[c.ref]??"")), i:r})); }
   if (!rows.length) throw new Error("No rows with a numeric Amount were found.");
   return {rows, headers:H, data, sheet:sn, skipped, cols:c};
 }
@@ -641,7 +643,7 @@ function renderClearing(){
   const has=S.rows.some(r=>r.cd!=null);
   $("clrEmpty").classList.toggle("hidden",has); $("clrBody").classList.toggle("hidden",!has);
   if (!has) return;
-  const rows=S.filtered.filter(r=>r.cd!=null&&r.jd!=null&&r.cd>=r.jd);
+  const rows=(S.filteredAll||S.filtered).filter(r=>r.cd!=null&&r.jd!=null&&r.cd>=r.jd);
   for (const r of rows){ r.days=r.cd-r.jd; const w=last5(ymOf(r.cd)); r.inL5=r.cd>=w.start&&r.cd<=w.end; }
   const tot=clrBlank(); rows.forEach(r=>clrAdd(tot,r));
   const cutTxt=S.scope==="per"?"per-division cutoffs":(bandMin()>0?moneyFull(bandMin())+"–"+moneyFull(S.thr):"≤ "+moneyFull(S.thr));
@@ -985,13 +987,13 @@ function renderPortfolio(){
 
 /* ---------- Refresh ---------- */
 let rafT=0;
-function refreshAll(){ S.filtered=S.rows.filter(r=>passes(r,null)); renderFacets(); buildHist(); computeCurve(); renderPer(); refreshThr(); }
+function refreshAll(){ S.filteredAll=S.rows.filter(r=>passes(r,null)); S.filtered=S.filteredAll.filter(r=>!r.ccs); S.ccsOut=S.filteredAll.length-S.filtered.length; renderFacets(); buildHist(); computeCurve(); renderPer(); refreshThr(); }
 function refreshThr(){ cancelAnimationFrame(rafT); rafT=requestAnimationFrame(()=>{
   const st=groupStats(S.filtered,S.groupBy); S.stats=st;
   $("bigThr").textContent = S.scope==="per" ? "Per "+DIMS[S.groupBy].label.toLowerCase() : moneyFull(S.thr);
   $("bigThr").classList.toggle("small",S.scope==="per"); paintHist();
   const lo=bandMin(); $("ruleTxt").textContent = S.scope==="per" ? ruleLabel() : (lo>0 ? moneyFull(lo)+" ≤ Amount ≤ "+moneyFull(S.thr) : "0 < Amount ≤ "+moneyFull(S.thr));
-  renderKpis(st); renderFinding(st); renderCurves(); renderDivMarks(); renderBars(st); renderMatrix(); renderClearing(); renderGaps(); renderLocks(); savePrefs(); saveUi(); }); }
+  renderKpis(st); renderFinding(st); { const n=S.ccsOut||0; $("ccsNote").classList.toggle("hidden",!n); $("ccsNote").textContent=n?fmtExact(n)+" line"+(n>1?"s":"")+" with “CCS” in Reference "+(n>1?"are":"is")+" left out of the threshold figures (they still count on the Clearing days tab).":""; } renderCurves(); renderDivMarks(); renderBars(st); renderMatrix(); renderClearing(); renderGaps(); renderLocks(); savePrefs(); saveUi(); }); }
 function syncControls(){
   document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("on",b.dataset.mode===S.mode));
   document.querySelectorAll("[data-scope]").forEach(b=>b.classList.toggle("on",b.dataset.scope===S.scope));
