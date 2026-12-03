@@ -1096,7 +1096,9 @@ async function downloadReport(){
 /* ---------- PowerPoint: every section as slides, in the tool's colours ---------- */
 let pptxLib=null;
 function loadPptx(){ if (window.PptxGenJS) return Promise.resolve(); if (pptxLib) return pptxLib;
-  pptxLib=new Promise((ok,no)=>{ const sc=document.createElement("script"); sc.src="https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.js"; sc.onload=()=>ok(); sc.onerror=()=>{ pptxLib=null; no(new Error("load")); }; document.head.appendChild(sc); }); return pptxLib; }
+  const urls=["https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js","https://unpkg.com/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"];
+  const one=u=>new Promise((ok,no)=>{ const sc=document.createElement("script"); sc.src=u; sc.onload=()=>window.PptxGenJS?ok():no(new Error("empty")); sc.onerror=()=>{ sc.remove(); no(new Error("load")); }; document.head.appendChild(sc); });
+  pptxLib=urls.reduce((p,u)=>p.catch(()=>one(u)),Promise.reject()).catch(e=>{ pptxLib=null; throw e; }); return pptxLib; }
 const pxCv=document.createElement("canvas"); pxCv.width=pxCv.height=1; const pxCtx=pxCv.getContext("2d",{willReadFrequently:true});
 function hexOf(css,bg){ pxCtx.fillStyle=bg||"#ffffff"; pxCtx.fillRect(0,0,1,1); pxCtx.fillStyle="#000"; pxCtx.fillStyle=css||"transparent"; pxCtx.fillRect(0,0,1,1);
   const d=pxCtx.getImageData(0,0,1,1).data; return [d[0],d[1],d[2]].map(v=>v.toString(16).padStart(2,"0")).join("").toUpperCase(); }
@@ -1199,7 +1201,7 @@ async function exportPpt(){
   tableSlides("Brands by division","L'Oréal's four divisions, their brands and Item Text codes",domTable($("portfolio")),{rows:17,firstW:2.8,colW:{1:6.2,2:1.4,3:1.4},left:[1],font:9});
   const data=await pptx.write({outputType:"uint8array"});
   await saveFile("COOP threshold report "+date+".pptx", data);
-  } catch(e){ console.error(e); toast("Couldn’t build the PowerPoint."); }
+  } catch(e){ console.error(e); toast("Couldn’t build the PowerPoint ("+((e&&e.message)||"error").slice(0,80)+")."); }
   finally{ $("app").classList.remove("export-all"); document.querySelectorAll("body>span[style*='display: none']").forEach(x=>{ if (!x.id) x.remove(); }); if (prevTheme==null) root.removeAttribute("data-theme"); else root.setAttribute("data-theme",prevTheme); }
 }
 async function copySummary(){
